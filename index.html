@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thị Trấn Bên Sông 3D — Riverside Town (Three.js)</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene-canvas" aria-label="Cảnh 3D Thị trấn Bên Sông"></canvas>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="loading-overlay">
+      <div class="loading-card">
+        <div class="loading-spinner"></div>
+        <div class="loading-title">Đang dựng Thị Trấn Bên Sông 3D…</div>
+        <div id="loading-detail" class="loading-detail">Khởi tạo địa hình, dòng sông &amp; kiến trúc pastel</div>
+      </div>
+    </div>
+
+    <!-- Error / Fallback Banner -->
+    <div id="error-banner" class="error-banner hidden" role="alert">
+      <div class="error-title">Không thể khởi chạy cảnh 3D</div>
+      <div id="error-message" class="error-message"></div>
+    </div>
+
+    <!-- WebGL Context Lost Notice -->
+    <div id="context-notice" class="context-notice hidden">
+      Ngữ cảnh WebGL tạm ngưng — đang tự động khôi phục…
+    </div>
+
+    <!-- HUD Root -->
+    <div id="hud-root" class="hud-root">
+      <!-- Top-Left: Title, Mode Toggle, FPS -->
+      <header class="hud-panel hud-top-left">
+        <div class="brand-row">
+          <div>
+            <h1 class="brand-title">Thị Trấn Bên Sông</h1>
+            <div class="brand-sub">Riverside Town 3D · Mediterranean Diorama</div>
+          </div>
+          <div class="metric-pill" id="fps-badge" title="Tốc độ khung hình">60 FPS</div>
+        </div>
+        <div class="mode-row">
+          <button id="btn-mode-orbit" class="mode-btn active" type="button" data-mode="orbit">
+            Bay Toàn Cảnh
+          </button>
+          <button id="btn-mode-walk" class="mode-btn" type="button" data-mode="walk">
+            Đi Bộ (Walk)
+          </button>
+          <button id="btn-pointer-lock" class="icon-btn hidden" type="button" title="Khóa chuột góc nhìn thứ nhất (Esc để thoát)">
+            Khóa chuột
+          </button>
+          <button id="btn-toggle-hud" class="icon-btn" type="button" title="Ẩn/hiện giao diện (Phím H)">
+            Ẩn HUD
+          </button>
+        </div>
+      </header>
+
+      <!-- Top-Right: Sun Time Slider & Minimap -->
+      <aside class="hud-panel hud-top-right">
+        <div class="section-header">
+          <span class="section-label">Ánh Sáng &amp; Giờ Nắng</span>
+          <span id="time-display" class="time-readout">16:24 · Chiều vàng</span>
+        </div>
+        <input
+          id="time-slider"
+          class="time-slider"
+          type="range"
+          min="6.0"
+          max="20.5"
+          step="0.1"
+          value="16.4"
+          aria-label="Thanh trượt giờ nắng trong ngày"
+        />
+        <div class="preset-light-row">
+          <button class="chip-btn" type="button" data-light="morning">Sáng</button>
+          <button class="chip-btn active" type="button" data-light="afternoon">Chiều vàng</button>
+          <button class="chip-btn" type="button" data-light="sunset">Hoàng hôn</button>
+          <button class="chip-btn" type="button" data-light="night">Đêm</button>
+        </div>
+        <div class="minimap-wrap">
+          <div class="minimap-header">
+            <span class="section-label">Bản đồ thị trấn</span>
+            <span id="coord-readout" class="coord-readout">0, 0</span>
+          </div>
+          <canvas id="minimap-canvas" width="140" height="140"></canvas>
+        </div>
+      </aside>
+
+      <!-- Bottom-Center: 6 Landmarks Bar -->
+      <nav class="hud-panel hud-bottom-center" aria-label="6 điểm tham quan">
+        <div id="landmarks-bar" class="landmarks-bar"></div>
+      </nav>
+
+      <!-- Bottom-Right: Controls Hint + Walk Touch/Click Pad -->
+      <section class="hud-panel hud-bottom-right">
+        <div id="controls-hint" class="controls-hint">
+          <div><kbd>Chuột trái</kbd> Xoay · <kbd>Cuộn</kbd> Thu phóng · <kbd>Chuột phải</kbd> Lia</div>
+          <div><kbd>1</kbd>–<kbd>6</kbd> Điểm dừng · <kbd>V</kbd> Bay/Đi bộ · <kbd>H</kbd> Ẩn HUD</div>
+        </div>
+        <div id="walk-pad" class="walk-pad hidden" aria-label="Điều khiển đi bộ trên màn hình">
+          <div class="pad-group">
+            <button class="pad-btn" type="button" data-hold="forward" title="Tiến (W)">↑</button>
+            <div class="pad-row">
+              <button class="pad-btn" type="button" data-hold="left" title="Sang trái (A)">←</button>
+              <button class="pad-btn" type="button" data-hold="backward" title="Lùi (S)">↓</button>
+              <button class="pad-btn" type="button" data-hold="right" title="Sang phải (D)">→</button>
+            </div>
+          </div>
+          <div class="pad-group pad-look">
+            <span class="pad-caption">Xoay nhìn</span>
+            <div class="pad-row">
+              <button class="pad-btn" type="button" data-hold="turnLeft" title="Quay trái">↺</button>
+              <button class="pad-btn" type="button" data-hold="turnRight" title="Quay phải">↻</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Floating Restore HUD button when collapsed -->
+    <button id="btn-show-hud" class="hud-restore-btn hidden" type="button" title="Hiện giao diện (Phím H)">
+      Hiện HUD (H)
+    </button>
+  </div>
+
+  <noscript>
+    <div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#1e262c;color:#f5f0e6;font-family:sans-serif;padding:24px;text-align:center;">
+      Trình duyệt cần bật JavaScript để hiển thị cảnh 3D Thị trấn Bên Sông (Three.js).
+    </div>
+  </noscript>
+
+  <script>
+    if (window.location.protocol === 'file:') {
+      const banner = document.getElementById('error-banner');
+      const msg = document.getElementById('error-message');
+      if (banner && msg) {
+        banner.classList.remove('hidden');
+        msg.textContent = 'Trang đang mở qua giao thức file:// nên trình duyệt chặn nạp ES Module. Hãy chạy qua HTTP server tĩnh (ví dụ: python -m http.server hoặc npx serve .).';
+      }
+    }
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
