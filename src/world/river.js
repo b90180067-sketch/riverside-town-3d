@@ -37,7 +37,7 @@ export function createRiverSystem() {
    * Returns distance, signed lateral distance (+ = East bank, - = West bank),
    * halfWidth at closest point, and tangent/normal vectors.
    */
-  function queryRiver(x, z) {
+  function queryRiver(x, z, out = null) {
     let bestIdx = 0;
     let bestDistSq = Infinity;
     // Coarse pass (step 4)
@@ -65,7 +65,7 @@ export function createRiverSystem() {
       }
     }
 
-    // Sub-segment projection for smoothness
+    // Sub-segment projection for smoothness (unrolled: zero per-call array allocation)
     const s0 = samples[bestIdx];
     const sNext = samples[Math.min(SAMPLE_COUNT, bestIdx + 1)];
     const sPrev = samples[Math.max(0, bestIdx - 1)];
@@ -79,8 +79,8 @@ export function createRiverSystem() {
     let nx = s0.nx;
     let nz = s0.nz;
 
-    const candidates = [sNext, sPrev];
-    for (const s1 of candidates) {
+    for (let k = 0; k < 2; k++) {
+      const s1 = k === 0 ? sNext : sPrev;
       if (s1 === s0) continue;
       const segX = s1.x - s0.x;
       const segZ = s1.z - s0.z;
@@ -110,6 +110,21 @@ export function createRiverSystem() {
     const dz = z - closestZ;
     const dist = Math.sqrt(bestDistSq);
     const signedDist = dx * nx + dz * nz;
+
+    if (out) {
+      out.dist = dist;
+      out.signedDist = signedDist;
+      out.t = t;
+      out.halfWidth = halfWidth;
+      out.bankDist = dist - halfWidth;
+      out.closestX = closestX;
+      out.closestZ = closestZ;
+      out.tx = tx;
+      out.tz = tz;
+      out.nx = nx;
+      out.nz = nz;
+      return out;
+    }
 
     return {
       dist,

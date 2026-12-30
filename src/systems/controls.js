@@ -59,6 +59,11 @@ export function createControlsSystem(camera, canvas, navigation, terrainSystem, 
 
   const _lookTarget = new THREE.Vector3();
   const _dirXZ = new THREE.Vector3();
+  const _walkStepOut = { x: 0, z: 0 };
+
+  function round2(v) {
+    return Math.round(v * 100) / 100;
+  }
 
   function applyWalkCameraImmediate() {
     currentGroundY = navigation.getWalkableHeight(walkPos.x, walkPos.z);
@@ -217,26 +222,59 @@ export function createControlsSystem(camera, canvas, navigation, terrainSystem, 
     };
   }
 
+  function syncCameraArrays(posA, targetA, posB, targetB) {
+    const px = round2(camera.position.x);
+    const py = round2(camera.position.y);
+    const pz = round2(camera.position.z);
+    posA[0] = px;
+    posA[1] = py;
+    posA[2] = pz;
+    posB[0] = px;
+    posB[1] = py;
+    posB[2] = pz;
+
+    let tx;
+    let ty;
+    let tz;
+    if (mode === 'orbit') {
+      tx = round2(orbit.target.x);
+      ty = round2(orbit.target.y);
+      tz = round2(orbit.target.z);
+    } else {
+      const cosP = Math.cos(walkPitch);
+      const sinP = Math.sin(walkPitch);
+      tx = round2(walkPos.x + Math.sin(walkYaw) * cosP * 10);
+      ty = round2(walkPos.y + sinP * 10);
+      tz = round2(walkPos.z + Math.cos(walkYaw) * cosP * 10);
+    }
+    targetA[0] = tx;
+    targetA[1] = ty;
+    targetA[2] = tz;
+    targetB[0] = tx;
+    targetB[1] = ty;
+    targetB[2] = tz;
+  }
+
   function getCameraSnapshot() {
     const pos = [
-      Number(camera.position.x.toFixed(2)),
-      Number(camera.position.y.toFixed(2)),
-      Number(camera.position.z.toFixed(2)),
+      round2(camera.position.x),
+      round2(camera.position.y),
+      round2(camera.position.z),
     ];
     let target;
     if (mode === 'orbit') {
       target = [
-        Number(orbit.target.x.toFixed(2)),
-        Number(orbit.target.y.toFixed(2)),
-        Number(orbit.target.z.toFixed(2)),
+        round2(orbit.target.x),
+        round2(orbit.target.y),
+        round2(orbit.target.z),
       ];
     } else {
       const cosP = Math.cos(walkPitch);
       const sinP = Math.sin(walkPitch);
       target = [
-        Number((walkPos.x + Math.sin(walkYaw) * cosP * 10).toFixed(2)),
-        Number((walkPos.y + sinP * 10).toFixed(2)),
-        Number((walkPos.z + Math.cos(walkYaw) * cosP * 10).toFixed(2)),
+        round2(walkPos.x + Math.sin(walkYaw) * cosP * 10),
+        round2(walkPos.y + sinP * 10),
+        round2(walkPos.z + Math.cos(walkYaw) * cosP * 10),
       ];
     }
     return { position: pos, target };
@@ -437,7 +475,7 @@ export function createControlsSystem(camera, canvas, navigation, terrainSystem, 
       const speed = keys.sprint ? CAMERA_CONFIG.sprintSpeed : CAMERA_CONFIG.walkSpeed;
       const stepX = walkPos.x + _dirXZ.x * speed * dt;
       const stepZ = walkPos.z + _dirXZ.z * speed * dt;
-      const resolved = navigation.resolveWalkMovement(walkPos.x, walkPos.z, stepX, stepZ);
+      const resolved = navigation.resolveWalkMovement(walkPos.x, walkPos.z, stepX, stepZ, _walkStepOut);
       walkPos.x = resolved.x;
       walkPos.z = resolved.z;
     }
@@ -472,6 +510,7 @@ export function createControlsSystem(camera, canvas, navigation, terrainSystem, 
     requestSafePointerLock,
     setHoldAction,
     getCameraSnapshot,
+    syncCameraArrays,
     update,
   };
 }

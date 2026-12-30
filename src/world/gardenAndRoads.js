@@ -100,6 +100,7 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
   }
   cropInstanced.instanceMatrix.needsUpdate = true;
   if (cropInstanced.instanceColor) cropInstanced.instanceColor.needsUpdate = true;
+  cropInstanced.computeBoundingSphere();
   scene.add(cropInstanced);
   instancedMeshCount += 1;
 
@@ -242,6 +243,14 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
   }
   if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
 
+  // Conservative bounding sphere enclosing the entire ring-road loop so dynamic cars never suffer stale frame-0 culling
+  const carRingBounds = new THREE.Sphere(new THREE.Vector3(0, 8, 0), 220);
+  bodyInst.boundingSphere = carRingBounds;
+  cabinInst.boundingSphere = carRingBounds.clone();
+  wheelInst.boundingSphere = carRingBounds.clone();
+  headInst.boundingSphere = carRingBounds.clone();
+  tailInst.boundingSphere = carRingBounds.clone();
+
   scene.add(bodyInst, cabinInst, wheelInst, headInst, tailInst);
   instancedMeshCount += 5;
 
@@ -255,9 +264,16 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
   const _scale = new THREE.Vector3(1, 1, 1);
   const _mat = new THREE.Matrix4();
   const _localOff = new THREE.Vector3();
+  const _brRoadScratch = { onBridge: false, height: 0 };
+  const WHEEL_OFFSETS = [
+    [-0.86, 0.32, 1.2],
+    [0.86, 0.32, 1.2],
+    [-0.86, 0.32, -1.2],
+    [0.86, 0.32, -1.2],
+  ];
 
   function sampleRoadSurfaceY(x, z) {
-    const br = bridgesSystem.queryBridges(x, z);
+    const br = bridgesSystem.queryBridges(x, z, _brRoadScratch);
     if (br.onBridge) return br.height;
     return Math.max(0.0, terrainSystem.getTerrainHeight(x, z)) + 0.06;
   }
@@ -268,7 +284,9 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
       c.t = (c.t + dt * c.speed * c.dir + 1.0) % 1.0;
 
       roadCurve.getPointAt(c.t, _pt);
-      roadCurve.getTangentAt(c.t, _tan).normalize();
+      // Zero-allocation curve tangent (avoids Curve.getTangentAt internal Vector3 allocations)
+      roadCurve.getPointAt((c.t + 0.002) % 1.0, _tan);
+      _tan.sub(_pt).normalize();
 
       // Lateral right-hand vector relative to curve tangent
       const nx = _tan.z;
@@ -307,15 +325,9 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
       cabinInst.setMatrixAt(i, _mat);
 
       // 4 Wheels
-      const wheelOffsets = [
-        [-0.86, 0.32, 1.2],
-        [0.86, 0.32, 1.2],
-        [-0.86, 0.32, -1.2],
-        [0.86, 0.32, -1.2],
-      ];
       for (let wIdx = 0; wIdx < 4; wIdx++) {
-        const [wx, wy, wz] = wheelOffsets[wIdx];
-        _localOff.set(wx, wy, wz).applyQuaternion(_quat);
+        const wOff = WHEEL_OFFSETS[wIdx];
+        _localOff.set(wOff[0], wOff[1], wOff[2]).applyQuaternion(_quat);
         _pos.set(cx + _localOff.x, cy + _localOff.y, cz + _localOff.z);
         _mat.compose(_pos, _quat, _scale);
         wheelInst.setMatrixAt(i * 4 + wIdx, _mat);

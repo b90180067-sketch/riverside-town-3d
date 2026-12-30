@@ -238,53 +238,86 @@ export function createHudSystem({
   }
 
   const mmCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+  const invSpan = mapSize / (mapRange * 2);
+  let lastFpsVal = -1;
+  let lastCoordX = -1e9;
+  let lastCoordZ = -1e9;
+  let lastMmX = -1e9;
+  let lastMmY = -1e9;
+  let lastMmAng = -1e9;
 
   function updateFrame({ fps, cameraPos, cameraTarget }) {
-    if (fpsBadge) fpsBadge.textContent = `${fps} FPS`;
+    if (fpsBadge && fps !== lastFpsVal) {
+      lastFpsVal = fps;
+      fpsBadge.textContent = `${fps} FPS`;
+    }
     if (coordReadout) {
-      coordReadout.textContent = `${Math.round(cameraPos[0])}, ${Math.round(cameraPos[2])}`;
+      const rx = Math.round(cameraPos[0]);
+      const rz = Math.round(cameraPos[2]);
+      if (rx !== lastCoordX || rz !== lastCoordZ) {
+        lastCoordX = rx;
+        lastCoordZ = rz;
+        coordReadout.textContent = `${rx}, ${rz}`;
+      }
     }
 
     if (mmCtx && hudVisible) {
-      mmCtx.clearRect(0, 0, mapSize, mapSize);
-      mmCtx.drawImage(bgCanvas, 0, 0);
-
-      const [cx, cy] = worldToMap(cameraPos[0], cameraPos[2]);
+      const cx = (cameraPos[0] + mapRange) * invSpan;
+      const cy = (cameraPos[2] + mapRange) * invSpan;
       const clampedX = Math.max(6, Math.min(mapSize - 6, cx));
       const clampedY = Math.max(6, Math.min(mapSize - 6, cy));
       const ang = Math.atan2(cameraTarget[2] - cameraPos[2], cameraTarget[0] - cameraPos[0]);
 
-      // View cone indicator
-      mmCtx.save();
-      mmCtx.translate(clampedX, clampedY);
-      mmCtx.rotate(ang);
-      mmCtx.beginPath();
-      mmCtx.moveTo(0, 0);
-      mmCtx.lineTo(14, -6);
-      mmCtx.lineTo(14, 6);
-      mmCtx.closePath();
-      mmCtx.fillStyle = 'rgba(255, 227, 179, 0.38)';
-      mmCtx.fill();
+      if (
+        Math.abs(clampedX - lastMmX) > 0.04 ||
+        Math.abs(clampedY - lastMmY) > 0.04 ||
+        Math.abs(ang - lastMmAng) > 0.004
+      ) {
+        lastMmX = clampedX;
+        lastMmY = clampedY;
+        lastMmAng = ang;
 
-      // Player/Camera arrow marker
-      mmCtx.beginPath();
-      mmCtx.moveTo(6, 0);
-      mmCtx.lineTo(-4, -3.5);
-      mmCtx.lineTo(-2, 0);
-      mmCtx.lineTo(-4, 3.5);
-      mmCtx.closePath();
-      mmCtx.fillStyle = '#ffe3b3';
-      mmCtx.fill();
-      mmCtx.strokeStyle = '#1f1714';
-      mmCtx.lineWidth = 1;
-      mmCtx.stroke();
-      mmCtx.restore();
+        mmCtx.clearRect(0, 0, mapSize, mapSize);
+        mmCtx.drawImage(bgCanvas, 0, 0);
+
+        // View cone indicator
+        mmCtx.save();
+        mmCtx.translate(clampedX, clampedY);
+        mmCtx.rotate(ang);
+        mmCtx.beginPath();
+        mmCtx.moveTo(0, 0);
+        mmCtx.lineTo(14, -6);
+        mmCtx.lineTo(14, 6);
+        mmCtx.closePath();
+        mmCtx.fillStyle = 'rgba(255, 227, 179, 0.38)';
+        mmCtx.fill();
+
+        // Player/Camera arrow marker
+        mmCtx.beginPath();
+        mmCtx.moveTo(6, 0);
+        mmCtx.lineTo(-4, -3.5);
+        mmCtx.lineTo(-2, 0);
+        mmCtx.lineTo(-4, 3.5);
+        mmCtx.closePath();
+        mmCtx.fillStyle = '#ffe3b3';
+        mmCtx.fill();
+        mmCtx.strokeStyle = '#1f1714';
+        mmCtx.lineWidth = 1;
+        mmCtx.stroke();
+        mmCtx.restore();
+      }
     }
   }
 
-  // Initial sync
+  // Initial sync (including initial minimap render on frame 0)
   syncMode(controls.getMode());
   syncTime(lighting.getTimeOfDay());
+  const initSnap = controls.getCameraSnapshot();
+  updateFrame({
+    fps: 60,
+    cameraPos: initSnap.position,
+    cameraTarget: initSnap.target,
+  });
 
   return {
     syncActiveLandmark,

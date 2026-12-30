@@ -32,6 +32,10 @@ export function createColliderRegistry() {
 export function createNavigationSystem(riverSystem, terrainSystem, bridgesSystem, colliders) {
   const amph = PLAZA_SPEC.amphitheater;
   const stepDepth = (amph.rOut - amph.rIn) / amph.steps;
+  const _brScratch = { onBridge: false, onWalkDeck: false, height: 0 };
+  const _brWalkA = { onBridge: false, onWalkDeck: false, height: 0 };
+  const _brWalkB = { onBridge: false, onWalkDeck: false, height: 0 };
+  const _rvWalk = { dist: 0, halfWidth: 0 };
 
   /**
    * Computes exact walkable floor height at (x, z):
@@ -40,7 +44,7 @@ export function createNavigationSystem(riverSystem, terrainSystem, bridgesSystem
    * 3. Valley terrain height clamped >= 0.0 in town basin
    */
   function getWalkableHeight(x, z) {
-    const br = bridgesSystem.queryBridges(x, z);
+    const br = bridgesSystem.queryBridges(x, z, _brScratch);
     if (br.onBridge) {
       return br.height;
     }
@@ -89,13 +93,13 @@ export function createNavigationSystem(riverSystem, terrainSystem, bridgesSystem
   function isWalkablePoint(x, z, prevX = null, prevZ = null) {
     if (Math.hypot(x, z) > CAMERA_CONFIG.worldWalkRadius) return false;
 
-    const br = bridgesSystem.queryBridges(x, z);
-    const rv = riverSystem.queryRiver(x, z);
+    const br = bridgesSystem.queryBridges(x, z, _brWalkA);
+    const rv = riverSystem.queryRiver(x, z, _rvWalk);
 
     // Bridge side-parapet guard: if previously on a bridge deck over the river,
     // allow staying on walk deck or exiting cleanly onto dry bank (not sideways into water)
     if (prevX !== null && prevZ !== null) {
-      const prevBr = bridgesSystem.queryBridges(prevX, prevZ);
+      const prevBr = bridgesSystem.queryBridges(prevX, prevZ, _brWalkB);
       if (prevBr.onBridge && Math.abs(prevBr.s) < prevBr.bridge.halfL - 0.8) {
         if (!br.onWalkDeck) return false;
       }
@@ -119,17 +123,23 @@ export function createNavigationSystem(riverSystem, terrainSystem, bridgesSystem
   /**
    * Sliding 2D walk collision resolver (attempts full step, then X-slide, then Z-slide).
    */
-  function resolveWalkMovement(curX, curZ, targetX, targetZ) {
+  function resolveWalkMovement(curX, curZ, targetX, targetZ, out = null) {
+    let rx = curX;
+    let rz = curZ;
     if (isWalkablePoint(targetX, targetZ, curX, curZ)) {
-      return { x: targetX, z: targetZ };
+      rx = targetX;
+      rz = targetZ;
+    } else if (isWalkablePoint(targetX, curZ, curX, curZ)) {
+      rx = targetX;
+    } else if (isWalkablePoint(curX, targetZ, curX, curZ)) {
+      rz = targetZ;
     }
-    if (isWalkablePoint(targetX, curZ, curX, curZ)) {
-      return { x: targetX, z: curZ };
+    if (out) {
+      out.x = rx;
+      out.z = rz;
+      return out;
     }
-    if (isWalkablePoint(curX, targetZ, curX, curZ)) {
-      return { x: curX, z: targetZ };
-    }
-    return { x: curX, z: curZ };
+    return { x: rx, z: rz };
   }
 
   /**

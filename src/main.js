@@ -224,7 +224,6 @@ function init() {
   stats.instancedMeshCount = actualInstancedCount;
 
   function syncTelemetryFromRender() {
-    const camSnap = controlsSystem.getCameraSnapshot();
     const activeIdx = controlsSystem.getActiveLandmark();
     stats.mode = controlsSystem.getMode();
     stats.timeOfDay = lightingSystem.getTimeOfDay();
@@ -233,10 +232,12 @@ function init() {
     stats.activePreset = activeIdx;
     stats.drawCalls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
-    stats.camera.position = camSnap.position;
-    stats.camera.target = camSnap.target;
-    stats.cameraPosition = [...camSnap.position];
-    stats.cameraTarget = [...camSnap.target];
+    controlsSystem.syncCameraArrays(
+      stats.camera.position,
+      stats.camera.target,
+      stats.cameraPosition,
+      stats.cameraTarget
+    );
     stats.memory.geometries = renderer.info.memory.geometries;
     stats.memory.textures = renderer.info.memory.textures;
   }
@@ -329,6 +330,11 @@ function init() {
   let fpsAccumFrames = 0;
   let fpsAccumTime = 0;
   let hudTimer = 0;
+  const hudFramePayload = {
+    fps: stats.fps,
+    cameraPos: stats.cameraPosition,
+    cameraTarget: stats.cameraTarget,
+  };
 
   function animate() {
     requestAnimationFrame(animate);
@@ -356,15 +362,12 @@ function init() {
 
     syncTelemetryFromRender();
 
-    // Refresh minimap & HUD text at ~15 Hz to keep UI lightweight
+    // Refresh minimap & HUD text at ~15 Hz to keep UI lightweight (zero per-tick allocation)
     hudTimer += dt;
     if (hudTimer >= 0.066) {
       hudTimer = 0;
-      hudSystem.updateFrame({
-        fps: stats.fps,
-        cameraPos: stats.cameraPosition,
-        cameraTarget: stats.cameraTarget,
-      });
+      hudFramePayload.fps = stats.fps;
+      hudSystem.updateFrame(hudFramePayload);
     }
   }
 

@@ -140,15 +140,26 @@
   </noscript>
 
   <script>
-    if (window.location.protocol === 'file:') {
+    window.__notifyModuleLoadError = function () {
+      if (window.__SCENE_STATS__ && window.__SCENE_STATS__.ready) return;
+      const overlay = document.getElementById('loading-overlay');
+      if (overlay) overlay.classList.add('hidden');
       const banner = document.getElementById('error-banner');
       const msg = document.getElementById('error-message');
-      if (banner && msg) {
+      if (banner && msg && banner.classList.contains('hidden')) {
         banner.classList.remove('hidden');
-        msg.textContent = 'Trang đang mở qua giao thức file:// nên trình duyệt chặn nạp ES Module. Hãy chạy qua HTTP server tĩnh (ví dụ: python -m http.server hoặc npx serve .).';
+        msg.textContent =
+          window.location.protocol === 'file:'
+            ? 'Không tải được ES Module qua giao thức file://. Hãy chạy qua HTTP server tĩnh (ví dụ: python -m http.server hoặc npx serve .).'
+            : 'Không thể tải mô-đun cảnh 3D hoặc thư viện Three.js từ CDN. Vui lòng kiểm tra kết nối mạng hoặc HTTP server.';
       }
-    }
+    };
+    setTimeout(function () {
+      if (!window.__SCENE_STATS__) {
+        window.__notifyModuleLoadError();
+      }
+    }, 8000);
   </script>
-  <script type="module" src="./src/main.js"></script>
+  <script type="module" src="./src/main.js" onerror="window.__notifyModuleLoadError()"></script>
 </body>
 </html>

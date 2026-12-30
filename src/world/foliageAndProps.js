@@ -182,47 +182,80 @@ export function buildFoliageAndProps(
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
 
-  // --- InstancedMesh 1 & 2: Regular Trees (Trunks + Crowns) ---
-  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.34, 2.8, 6);
+  // --- InstancedMesh 1..3: Regular Trees (Trunks + Split Town/Hillside Canopies per SPEC Section 6) ---
+  // Partition canopies by sun shadow frustum boundary (r <= 165m casts shadow; r > 165m skips shadow pass)
+  const SHADOW_RADIUS = 165.0;
+  const townTrees = [];
+  const hillTrees = [];
+  for (let i = 0; i < regularTrees.length; i++) {
+    const tr = regularTrees[i];
+    tr.rotY = (i * 1.37) % Math.PI;
+    if (Math.hypot(tr.x, tr.z) <= SHADOW_RADIUS) {
+      townTrees.push(tr);
+    } else {
+      hillTrees.push(tr);
+    }
+  }
+
+  // openEnded=true removes hidden caps buried in ground and inside tree crowns (-50% trunk triangles)
+  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.34, 2.8, 6, 1, true);
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x674b36, roughness: 0.92 });
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, regularTrees.length);
   trunkInst.name = 'InstancedTreeTrunks';
   trunkInst.castShadow = false;
   trunkInst.receiveShadow = true;
 
-  const crownGeo = new THREE.IcosahedronGeometry(2.3, 1);
-  const crownMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.0 });
-  const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, regularTrees.length);
-  crownInst.name = 'InstancedTreeCanopies';
-  crownInst.castShadow = true;
-  crownInst.receiveShadow = true;
-
   for (let i = 0; i < regularTrees.length; i++) {
     const tr = regularTrees[i];
     const trunkH = 2.6 * tr.scaleH;
     dummy.position.set(tr.x, tr.y + trunkH * 0.48, tr.z);
-    dummy.rotation.set(0, (i * 1.37) % Math.PI, 0);
+    dummy.rotation.set(0, tr.rotY, 0);
     dummy.scale.set(tr.scaleR, tr.scaleH, tr.scaleR);
     dummy.updateMatrix();
     trunkInst.setMatrixAt(i, dummy.matrix);
-
-    const crownY = tr.y + trunkH * 0.95 + (tr.isCypress ? 2.1 * tr.scaleH : 1.15 * tr.scaleH);
-    dummy.position.set(tr.x, crownY, tr.z);
-    dummy.scale.set(tr.scaleR, tr.isCypress ? tr.scaleH * 1.65 : tr.scaleH * 0.95, tr.scaleR);
-    dummy.updateMatrix();
-    crownInst.setMatrixAt(i, dummy.matrix);
-
-    color.setHex(tr.color);
-    crownInst.setColorAt(i, color);
   }
   trunkInst.instanceMatrix.needsUpdate = true;
-  crownInst.instanceMatrix.needsUpdate = true;
-  if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
-  scene.add(trunkInst, crownInst);
-  instancedMeshCount += 2;
+  trunkInst.computeBoundingSphere();
+  scene.add(trunkInst);
+  instancedMeshCount += 1;
 
-  // --- InstancedMesh 3 & 4: Weeping Willows along Riverbanks ---
-  const wTrunkGeo = new THREE.CylinderGeometry(0.22, 0.42, 3.0, 6);
+  const crownGeo = new THREE.IcosahedronGeometry(2.3, 1);
+  const crownMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.0 });
+
+  function buildCrownInstancedMesh(treeList, name, castShadow) {
+    const inst = new THREE.InstancedMesh(crownGeo, crownMat, treeList.length);
+    inst.name = name;
+    inst.castShadow = castShadow;
+    inst.receiveShadow = true;
+    for (let i = 0; i < treeList.length; i++) {
+      const tr = treeList[i];
+      const trunkH = 2.6 * tr.scaleH;
+      const crownY = tr.y + trunkH * 0.95 + (tr.isCypress ? 2.1 * tr.scaleH : 1.15 * tr.scaleH);
+      dummy.position.set(tr.x, crownY, tr.z);
+      dummy.rotation.set(0, tr.rotY, 0);
+      dummy.scale.set(tr.scaleR, tr.isCypress ? tr.scaleH * 1.65 : tr.scaleH * 0.95, tr.scaleR);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+      color.setHex(tr.color);
+      inst.setColorAt(i, color);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    inst.computeBoundingSphere();
+    scene.add(inst);
+    instancedMeshCount += 1;
+    return inst;
+  }
+
+  if (townTrees.length > 0) {
+    buildCrownInstancedMesh(townTrees, 'InstancedTownTreeCanopies', true);
+  }
+  if (hillTrees.length > 0) {
+    buildCrownInstancedMesh(hillTrees, 'InstancedHillTreeCanopies', false);
+  }
+
+  // --- InstancedMesh 4 & 5: Weeping Willows along Riverbanks ---
+  const wTrunkGeo = new THREE.CylinderGeometry(0.22, 0.42, 3.0, 6, 1, true);
   const wTrunkInst = new THREE.InstancedMesh(wTrunkGeo, trunkMat, willowTrees.length);
   wTrunkInst.name = 'InstancedWillowTrunks';
 
@@ -251,10 +284,12 @@ export function buildFoliageAndProps(
   wTrunkInst.instanceMatrix.needsUpdate = true;
   wCrownInst.instanceMatrix.needsUpdate = true;
   if (wCrownInst.instanceColor) wCrownInst.instanceColor.needsUpdate = true;
+  wTrunkInst.computeBoundingSphere();
+  wCrownInst.computeBoundingSphere();
   scene.add(wTrunkInst, wCrownInst);
   instancedMeshCount += 2;
 
-  // --- InstancedMesh 5: Hillside & Park Bushes ---
+  // --- InstancedMesh 6: Hillside & Park Bushes ---
   const bushGeo = new THREE.IcosahedronGeometry(1.15, 0);
   const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
   const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, bushes.length);
@@ -272,10 +307,11 @@ export function buildFoliageAndProps(
   }
   bushInst.instanceMatrix.needsUpdate = true;
   if (bushInst.instanceColor) bushInst.instanceColor.needsUpdate = true;
+  bushInst.computeBoundingSphere();
   scene.add(bushInst);
   instancedMeshCount += 1;
 
-  // --- InstancedMesh 6 & 7: Classical Street Lamps (Plaza + North Bridge + Promenade) ---
+  // --- InstancedMesh 7 & 8: Classical Street Lamps (Plaza + North Bridge + Promenade) ---
   const lampPositions = [...plazaLampPositions, ...bridgeLampPositions];
   // Add riverside promenade & old town avenue lamps
   const promenadeTs = [0.28, 0.34, 0.42, 0.49, 0.57, 0.64];
@@ -301,7 +337,7 @@ export function buildFoliageAndProps(
     [-40.0, 0.05, 84.0]
   );
 
-  const poleGeo = new THREE.CylinderGeometry(0.06, 0.12, 4.0, 6);
+  const poleGeo = new THREE.CylinderGeometry(0.06, 0.12, 4.0, 6, 1, true);
   const poleMat = new THREE.MeshStandardMaterial({ color: PALETTE.LAMP_DARK, roughness: 0.5, metalness: 0.45 });
   const lampPoleInst = new THREE.InstancedMesh(poleGeo, poleMat, lampPositions.length);
   lampPoleInst.name = 'InstancedStreetLampPoles';
@@ -324,6 +360,8 @@ export function buildFoliageAndProps(
   }
   lampPoleInst.instanceMatrix.needsUpdate = true;
   lampGlobeInst.instanceMatrix.needsUpdate = true;
+  lampPoleInst.computeBoundingSphere();
+  lampGlobeInst.computeBoundingSphere();
   scene.add(lampPoleInst, lampGlobeInst);
   instancedMeshCount += 2;
 
@@ -391,6 +429,11 @@ export function buildFoliageAndProps(
   }
   if (pedBodyInst.instanceColor) pedBodyInst.instanceColor.needsUpdate = true;
 
+  // Conservative bounding sphere enclosing all pedestrian paths (Plaza ring, Market aisle & Central Bridge)
+  const pedBounds = new THREE.Sphere(new THREE.Vector3(-24, 3, 0), 68);
+  pedBodyInst.boundingSphere = pedBounds;
+  pedHeadInst.boundingSphere = pedBounds.clone();
+
   scene.add(pedBodyInst, pedHeadInst);
   instancedMeshCount += 2;
 
@@ -398,6 +441,7 @@ export function buildFoliageAndProps(
   const _quat = new THREE.Quaternion();
   const _scale = new THREE.Vector3(1, 1, 1);
   const _mat = new THREE.Matrix4();
+  const _brPedScratch = { onBridge: false, height: 0 };
 
   function updatePedestrians(dt, elapsed) {
     for (let i = 0; i < pedCount; i++) {
@@ -433,7 +477,7 @@ export function buildFoliageAndProps(
         }
         px = b.cx + b.dirX * p.s + b.latX * p.lat;
         pz = b.cz + b.dirZ * p.s + b.latZ * p.lat;
-        const br = bridgesSystem.queryBridges(px, pz);
+        const br = bridgesSystem.queryBridges(px, pz, _brPedScratch);
         py = br.onBridge ? br.height : 0.05;
       }
 

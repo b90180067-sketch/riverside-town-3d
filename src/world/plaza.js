@@ -199,6 +199,7 @@ export function buildPlazaAndAmphitheater(scene, batcher, colliders) {
 
   const pGeo = new THREE.BufferGeometry();
   pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+  pGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 3.2, 0), 5.0);
   const pMat = new THREE.PointsMaterial({
     color: 0xe6faf8,
     size: 0.28,

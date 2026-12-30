@@ -169,6 +169,7 @@ export class GeometryBatcher {
       const merged = mergeGeometries(geoList, false);
       for (const g of geoList) g.dispose();
       if (!merged) continue;
+      merged.computeBoundingSphere();
 
       const mat = materialsMap[key];
       const mesh = new THREE.Mesh(merged, mat);

@@ -25,9 +25,11 @@ function hillWaveHeight(x, z) {
  * - Valley notches carved for North river entrance & SW river exit
  */
 export function createTerrainSystem(riverSystem) {
+  const _rvScratch = { dist: 0, halfWidth: 0, bankDist: 0 };
+
   function getTerrainHeight(x, z) {
     const r = Math.hypot(x, z);
-    const rv = riverSystem.queryRiver(x, z);
+    const rv = riverSystem.queryRiver(x, z, _rvScratch);
 
     // 1. Base surrounding hills outside the town basin
     let h = 0.0;

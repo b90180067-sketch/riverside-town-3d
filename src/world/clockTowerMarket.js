@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE, UMBRELLA_COLORS } from '../config/constants.js';
 import {
   CLOCK_TOWER_SPEC,
@@ -116,16 +117,14 @@ export function buildClockTowerAndMarket(scene, batcher, colliders) {
     color: PALETTE.TRIM_WHITE,
   });
 
-  // 4 Live Clock Faces (diameter 2.4m) mounted on ±X, ±Z at y = 16.65m
+  // 4 Live Clock Faces (diameter 2.4m) mounted on ±X, ±Z at y = 16.65m (merged into 1 draw call)
   const clockHandle = createClockFaceHandle();
   const clockDialMat = new THREE.MeshStandardMaterial({
     map: clockHandle.texture,
     roughness: 0.45,
     metalness: 0.05,
   });
-  const dialGeo = new THREE.CircleGeometry(1.22, 24);
-  const dialGroup = new THREE.Group();
-  dialGroup.name = 'ClockTowerDials';
+  const baseDialGeo = new THREE.CircleGeometry(1.22, 24);
   const dialOffset = w / 2 + 0.18;
   const dialTransforms = [
     { pos: [cx, 16.65, cz + dialOffset], ry: 0 },
@@ -133,13 +132,20 @@ export function buildClockTowerAndMarket(scene, batcher, colliders) {
     { pos: [cx + dialOffset, 16.65, cz], ry: Math.PI / 2 },
     { pos: [cx - dialOffset, 16.65, cz], ry: -Math.PI / 2 },
   ];
-  for (const dt of dialTransforms) {
-    const m = new THREE.Mesh(dialGeo, clockDialMat);
-    m.position.set(dt.pos[0], dt.pos[1], dt.pos[2]);
-    m.rotation.y = dt.ry;
-    dialGroup.add(m);
-  }
-  scene.add(dialGroup);
+  const dialParts = dialTransforms.map((dt) => {
+    const g = baseDialGeo.clone();
+    if (dt.ry !== 0) g.rotateY(dt.ry);
+    g.translate(dt.pos[0], dt.pos[1], dt.pos[2]);
+    return g;
+  });
+  const mergedDialGeo = mergeGeometries(dialParts, false);
+  baseDialGeo.dispose();
+  for (const g of dialParts) g.dispose();
+  mergedDialGeo.computeBoundingSphere();
+
+  const dialMesh = new THREE.Mesh(mergedDialGeo, clockDialMat);
+  dialMesh.name = 'ClockTowerDials';
+  scene.add(dialMesh);
 
   // Tier 4: Open Arched Belfry (y = 18.6..21.4m) with 4 corner pillars, balustrade & bronze bell
   const belfryBaseY = 18.85;
@@ -278,14 +284,14 @@ export function buildClockTowerAndMarket(scene, batcher, colliders) {
   canopyInstanced.receiveShadow = true;
   canopyInstanced.name = 'InstancedMarketUmbrellas';
 
-  // InstancedMesh B: 12 Wooden Umbrella Poles
-  const poleGeo = new THREE.CylinderGeometry(0.06, 0.075, 2.65, 6);
+  // InstancedMesh B: 12 Wooden Umbrella Poles (openEnded=true removes buried caps, sub-texel shadow skipped under canopy)
+  const poleGeo = new THREE.CylinderGeometry(0.06, 0.075, 2.65, 6, 1, true);
   const poleMat = new THREE.MeshStandardMaterial({
     color: PALETTE.WOOD_DARK,
     roughness: 0.88,
   });
   const poleInstanced = new THREE.InstancedMesh(poleGeo, poleMat, umbrellaCount);
-  poleInstanced.castShadow = true;
+  poleInstanced.castShadow = false;
   poleInstanced.name = 'InstancedMarketPoles';
 
   // InstancedMesh C: 12 Market Wooden Stall Tables
@@ -345,6 +351,10 @@ export function buildClockTowerAndMarket(scene, batcher, colliders) {
   if (canopyInstanced.instanceColor) canopyInstanced.instanceColor.needsUpdate = true;
   poleInstanced.instanceMatrix.needsUpdate = true;
   stallInstanced.instanceMatrix.needsUpdate = true;
+
+  canopyInstanced.computeBoundingSphere();
+  poleInstanced.computeBoundingSphere();
+  stallInstanced.computeBoundingSphere();
 
   scene.add(canopyInstanced, poleInstanced, stallInstanced);
 

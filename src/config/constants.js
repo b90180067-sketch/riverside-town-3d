@@ -101,10 +101,11 @@ export function hourToLightingPreset(hour) {
 }
 
 export function formatTimeVietnam(hour) {
-  const h = Math.floor(hour);
-  const m = Math.round((hour - h) * 60);
+  const totalMin = Math.round(hour * 60);
+  const h = Math.floor(totalMin / 60) % 24;
+  const m = totalMin % 60;
   const hh = String(h).padStart(2, '0');
-  const mm = String(m === 60 ? 0 : m).padStart(2, '0');
+  const mm = String(m).padStart(2, '0');
   const preset = hourToLightingPreset(hour);
   const labelMap = {
     morning: 'Sáng sớm',

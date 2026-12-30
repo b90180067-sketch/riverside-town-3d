@@ -60,8 +60,9 @@ export function createBridgesSystem(riverSystem) {
   /**
    * Query whether (x, z) is on any of the 3 bridges (including gentle approach ramps).
    */
-  function queryBridges(x, z) {
-    for (const b of bridges) {
+  function queryBridges(x, z, out = null) {
+    for (let i = 0; i < bridges.length; i++) {
+      const b = bridges[i];
       const dx = x - b.cx;
       const dz = z - b.cz;
       const s = dx * b.dirX + dz * b.dirZ;
@@ -78,6 +79,16 @@ export function createBridgesSystem(riverSystem) {
           const rampT = 1 - (absS - b.halfL) / b.rampLen;
           height = b.yEnd * Math.max(0, rampT);
         }
+        if (out) {
+          out.onBridge = true;
+          out.onWalkDeck = absLat <= b.halfWalkW;
+          out.bridge = b;
+          out.bridgeId = b.id;
+          out.s = s;
+          out.lat = lat;
+          out.height = height;
+          return out;
+        }
         return {
           onBridge: true,
           onWalkDeck: absLat <= b.halfWalkW,
@@ -88,6 +99,16 @@ export function createBridgesSystem(riverSystem) {
           height,
         };
       }
+    }
+    if (out) {
+      out.onBridge = false;
+      out.onWalkDeck = false;
+      out.bridge = null;
+      out.bridgeId = null;
+      out.s = 0;
+      out.lat = 0;
+      out.height = 0;
+      return out;
     }
     return { onBridge: false, onWalkDeck: false, height: 0 };
   }

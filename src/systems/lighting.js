@@ -207,6 +207,7 @@ export function createLightingSystem(scene, renderer, { dynamicMaterials, riverV
   const sunDir = new THREE.Vector3();
 
   let currentHour = DEFAULT_TIME_OF_DAY;
+  let roundedHour = Math.round(currentHour * 100) / 100;
   let currentPreset = hourToLightingPreset(currentHour);
 
   function lerpColor(hexA, hexB, t, outColor) {
@@ -230,6 +231,7 @@ export function createLightingSystem(scene, renderer, { dynamicMaterials, riverV
     }
 
     currentHour = Math.max(6.0, Math.min(20.5, targetHour));
+    roundedHour = Math.round(currentHour * 100) / 100;
     currentPreset = hourToLightingPreset(currentHour);
 
     // Find bracketing keyframes
@@ -307,7 +309,7 @@ export function createLightingSystem(scene, renderer, { dynamicMaterials, riverV
     }
 
     return {
-      timeOfDay: Number(currentHour.toFixed(2)),
+      timeOfDay: roundedHour,
       lightingPreset: currentPreset,
     };
   }
@@ -319,7 +321,7 @@ export function createLightingSystem(scene, renderer, { dynamicMaterials, riverV
     sunLight,
     hemiLight,
     setTimeOfDay,
-    getTimeOfDay: () => Number(currentHour.toFixed(2)),
+    getTimeOfDay: () => roundedHour,
     getLightingPreset: () => currentPreset,
   };
 }
