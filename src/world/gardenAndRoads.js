@@ -25,13 +25,48 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
     color: PALETTE.GARDEN_PATH,
   });
 
-  // Low timber perimeter fence with corner posts
+  // Low timber perimeter fence with a proper 3.6 m south gate opening
   const fenceHalfW = g.width / 2 + 1.0;
   const fenceHalfD = g.depth / 2 + 1.0;
-  batcher.addBox('wood', g.width + 2.0, 0.65, 0.18, { x: g.centerX, y: 0.35, z: g.centerZ - fenceHalfD, color: PALETTE.WOOD_DARK });
-  batcher.addBox('wood', g.width + 2.0, 0.65, 0.18, { x: g.centerX, y: 0.35, z: g.centerZ + fenceHalfD, color: PALETTE.WOOD_DARK });
+  const gateHalfW = 1.8;
+  const southFenceZ = g.centerZ + fenceHalfD;
+  const northFenceZ = g.centerZ - fenceHalfD;
+  const southSegmentW = fenceHalfW - gateHalfW;
+  const southLeftX = g.centerX - (fenceHalfW + gateHalfW) / 2;
+  const southRightX = g.centerX + (fenceHalfW + gateHalfW) / 2;
+  batcher.addBox('wood', g.width + 2.0, 0.65, 0.18, { x: g.centerX, y: 0.35, z: northFenceZ, color: PALETTE.WOOD_DARK });
+  batcher.addBox('wood', southSegmentW, 0.65, 0.18, { x: southLeftX, y: 0.35, z: southFenceZ, color: PALETTE.WOOD_DARK });
+  batcher.addBox('wood', southSegmentW, 0.65, 0.18, { x: southRightX, y: 0.35, z: southFenceZ, color: PALETTE.WOOD_DARK });
   batcher.addBox('wood', 0.18, 0.65, g.depth + 2.0, { x: g.centerX - fenceHalfW, y: 0.35, z: g.centerZ, color: PALETTE.WOOD_DARK });
   batcher.addBox('wood', 0.18, 0.65, g.depth + 2.0, { x: g.centerX + fenceHalfW, y: 0.35, z: g.centerZ, color: PALETTE.WOOD_DARK });
+  // Gate posts + little timber lintel marking the south entrance
+  for (const side of [-1, 1]) {
+    batcher.addBox('wood', 0.32, 1.85, 0.32, {
+      x: g.centerX + side * (gateHalfW + 0.08),
+      y: 0.92,
+      z: southFenceZ,
+      color: 0x7a5a3c,
+    });
+    batcher.addBox('detail', 0.44, 0.13, 0.44, {
+      x: g.centerX + side * (gateHalfW + 0.08),
+      y: 1.86,
+      z: southFenceZ,
+      color: 0xcfc3aa,
+    });
+  }
+  batcher.addBox('wood', gateHalfW * 2 + 0.65, 0.22, 0.26, {
+    x: g.centerX,
+    y: 2.04,
+    z: southFenceZ,
+    color: 0x6e4f35,
+  });
+
+  // Fence colliders (leave the 3.6 m gate open)
+  colliders.addBox(g.centerX, northFenceZ, g.width + 2.0, 0.34, 0);
+  colliders.addBox(southLeftX, southFenceZ, southSegmentW, 0.34, 0);
+  colliders.addBox(southRightX, southFenceZ, southSegmentW, 0.34, 0);
+  colliders.addBox(g.centerX - fenceHalfW, g.centerZ, 0.34, g.depth + 2.0, 0);
+  colliders.addBox(g.centerX + fenceHalfW, g.centerZ, 0.34, g.depth + 2.0, 0);
 
   // 4 x 4 = 16 Raised Timber Garden Beds (6.2m x 5.2m, 1.6m paths)
   const totalGridW = g.cols * g.bedW + (g.cols - 1) * g.gap;
@@ -61,6 +96,8 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
         z: bz,
         color: PALETTE.SOIL_DARK,
       });
+      // Solid raised bed blocks walking through crops while leaving 1.6 m paths readable
+      colliders.addBox(bx, bz, g.bedW - 0.25, g.bedD - 0.25, 0);
 
       // Populate neat rows of vegetable mounds/cabbages inside each bed (16 crops per bed -> 256 total!)
       const rowColor = cropPalette[(r * 3 + c) % cropPalette.length];
@@ -105,15 +142,19 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
   scene.add(cropInstanced);
   instancedMeshCount += 1;
 
-  // 2 Timber Trellis Pergolas along garden paths
-  for (const [px, pz] of [[-48.0, 90.0], [-48.0, 106.0]]) {
-    for (const dx of [-1.8, 1.8]) {
-      for (const dz of [-1.1, 1.1]) {
-        batcher.addBox('wood', 0.16, 2.5, 0.16, { x: px + dx, y: 1.25, z: pz + dz, color: PALETTE.WOOD_DARK });
+  // 2 Timber Trellis Pergolas centered in the 1.6 m horizontal walkway gaps
+  // (previous spans 3.6 m x 2.2 m overlapped the raised beds on both sides)
+  for (const [px, pz] of [[-48.0, 91.2], [-48.0, 104.8]]) {
+    for (const dx of [-0.72, 0.72]) {
+      for (const dz of [-0.68, 0.68]) {
+        batcher.addBox('wood', 0.14, 2.5, 0.14, { x: px + dx, y: 1.25, z: pz + dz, color: PALETTE.WOOD_DARK });
       }
     }
-    for (let beam = -1.8; beam <= 1.85; beam += 0.72) {
-      batcher.addBox('wood', 0.12, 0.14, 2.6, { x: px + beam, y: 2.52, z: pz, color: PALETTE.WOOD_DARK });
+    for (let beam = -0.72; beam <= 0.73; beam += 0.36) {
+      batcher.addBox('wood', 0.11, 0.13, 1.55, { x: px + beam, y: 2.52, z: pz, color: PALETTE.WOOD_DARK });
+    }
+    for (const dx of [-0.76, 0.76]) {
+      batcher.addBox('wood', 0.12, 0.12, 1.55, { x: px + dx, y: 2.44, z: pz, color: 0x7a5a3c });
     }
   }
 
@@ -129,9 +170,9 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
   batcher.addBox('detail', 0.11, 0.85, 0.2, { x: sx + 0.68, y: 1.55, z: sz - 1.75, color: PALETTE.TRIM_WHITE });
   batcher.addBox('detail', 0.11, 0.85, 0.2, { x: sx + 1.82, y: 1.55, z: sz - 1.75, color: PALETTE.TRIM_WHITE });
   batcher.addBox('detail', 5.35, 0.13, 0.22, { x: sx, y: 4.12, z: sz, color: PALETTE.ROOF_TILE_DARK });
-  // Scarecrow at the central garden crossing
-  const scX = -48.0;
-  const scZ = 98.0;
+  // Scarecrow tucked into the raised bed corner beside the crossing (clear of walkway)
+  const scX = -49.6;
+  const scZ = 99.4;
   batcher.addBox('detail', 0.16, 2.45, 0.16, { x: scX, y: 1.22, z: scZ, color: 0x6e4f35 });
   batcher.addBox('detail', 1.6, 0.14, 0.14, { x: scX, y: 1.72, z: scZ, color: 0x6e4f35 });
   batcher.addBox('detail', 0.92, 0.82, 0.32, { x: scX, y: 1.45, z: scZ, color: 0x8f4d3d });
@@ -142,8 +183,10 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
   // Decorative fence posts & rose/flower corner planters
   const fenceCols = [0xd85f59, 0xe5b03f, 0xf0e4d0, 0xd97d8d];
   let fIdx = 0;
-  for (const fz of [g.centerZ - fenceHalfD, g.centerZ + fenceHalfD]) {
+  for (const fz of [northFenceZ, southFenceZ]) {
+    const isSouth = fz === southFenceZ;
     for (let k = -2; k <= 2; k++) {
+      if (isSouth && k === 0) continue; // keep the central south gateway clear
       batcher.addBox('detail', 0.26, 0.86, 0.26, { x: g.centerX + k * 9.2, y: 0.43, z: fz, color: 0x7a5a3c });
       batcher.addBox('detail', 0.34, 0.1, 0.34, { x: g.centerX + k * 9.2, y: 0.91, z: fz, color: 0xcfc3aa });
     }
@@ -403,6 +446,7 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
     carCount,
     instancedMeshCount,
     roadCurve,
+    gardenBedCount: g.rows * g.cols,
     update: updateCars,
   };
 }

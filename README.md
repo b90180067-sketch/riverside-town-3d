@@ -4,10 +4,10 @@ Cảnh 3D tương tác thị trấn châu Âu bên sông, lấy cảm hứng t�
 
 ## Điểm nổi bật
 
-- **Đã sửa lỗi vật thể & bố cục:** không còn nhà chồng lấn, nhà nằm trên đường vành đai/mặt cầu, công trình lơ lửng trên đồi, cỏ/đá mọc trong sông – quảng trường – cầu – đường – chân nhà, đường vành đai lệch khỏi mặt cầu, người đi bộ đứng giữa làn xe, hay collider xoay ngược chiều.
+- **Đã sửa lỗi vật thể & bố cục:** không còn nhà chồng lấn, nhà nằm trên đường vành đai/mặt cầu, công trình lơ lửng trên đồi, cỏ/đá/cây/đèn sai chỗ, nhà kho đè luống vườn, đường vành đai lệch khỏi mặt cầu, người đi bộ đứng giữa làn xe, hay collider xoay ngược chiều; bổ sung collider cho tháp H2, turret H5, trụ vòm H3, ghế đá, đèn, hàng rào/luống vườn; cờ telemetry 16 địa danh được suy ra từ hệ thống dựng thực tế.
 - **Đồ họa anime cel-shading siêu chi tiết:** vật liệu bump-map thủ tục (vữa, ngói, đá, gỗ, gạch quảng trường), địa hình 2 tông cỏ với nét cọ, ruộng bậc thang và nhận bóng đổ thật; sông nhiều lớp sóng – dải sáng – bọt bờ; mây FBM, trăng, sao đêm; cửa chớp, bệ cửa, ban công, hoa giấy, mái ngói, ống khói, đèn tường, biểu ngữ, tháp chuông, chợ dù có diềm vải & dây đèn.
 - **Sinh thái & chi tiết nhỏ:** 4.000 khóm cỏ góc vàng, 76 cây tán cụm (15 cây thu vàng), 433 cây tổng cộng, 46 tảng đá rêu, 520 hoa dại, 124 bụi, 72 nấm, 176 khóm sậy, 44 lá sen, 3 thuyền gỗ, 101 bóng tiếp địa mềm, 20 chim én lượn và 64 đom đóm.
-- **Hiệu năng tốt:** 30 `InstancedMesh` + gom geometry theo material; tối đa **62 draw calls** và **310.890 tam giác** ở 1280×720 trên cả 6 điểm ngắm; ~9,5 ms/frame (trung vị 60 frame) trên GPU AMD Radeon tích hợp.
+- **Hiệu năng tốt:** 30 `InstancedMesh` + gom geometry theo material; tối đa **62 draw calls** và **310.960 tam giác** ở 1280×720 trên cả 6 điểm ngắm; ~9,9 ms/frame (trung vị 60 frame) trên GPU AMD Radeon tích hợp.
 
 ## Chạy cục bộ
 
@@ -72,16 +72,16 @@ src/ui/hud.js                    HUD, minimap, phím tắt
 - `window.__TELEPORT_TO__(0..5, { instant: true })` — chuyển 6 điểm ngắm; trả `{ ok: true, ... }`.
 - `window.__SET_MODE__('orbit' | 'walk')`, `window.__SET_TIME_OF_DAY__('morning' | 'afternoon' | 'sunset' | 'night' | hour)`.
 - `window.__TRIGGER_WAVE__({ startRadius, speed })` — điều khiển sóng mọc.
-- `window.__CHECK_EXCLUSION_ZONES__()` — kiểm tra 4.000 khóm cỏ + 46 tảng đá với sông, quảng trường, cầu, đường và chân công trình.
-- `window.__CHECK_OBJECT_PLACEMENT__()` — kiểm tra chồng lấn OBB giữa 96 nhóm công trình, xung đột đường/sông/cầu và độ lệch trục đường–cầu.
+- `window.__CHECK_EXCLUSION_ZONES__()` — kiểm tra 4.000 khóm cỏ, 46 tảng đá, 433 cây, 59 cây liễu và 30 đèn với sông, quảng trường, cầu, đường và chân công trình.
+- `window.__CHECK_OBJECT_PLACEMENT__()` — kiểm tra chồng lấn OBB giữa 96 nhóm công trình, xung đột đường/sông/cầu, độ lệch trục đường–cầu và việc dải đường/làn xe có nằm trên mặt cầu khi qua sông.
 
 ## Kiểm định gần nhất (2026-12-31, 1280×720, DPR 1)
 
 - 0 lỗi console/WebGL; `shaderErrorCount = 0`; `gl.getError() = 0`.
 - 103 công trình, 3 cầu, 433 cây, 30 `InstancedMesh`.
-- `__CHECK_OBJECT_PLACEMENT__`: 96 nhóm, **0 chồng lấn**, **0 xung đột đường/sông/cầu**, độ lệch đường–cầu bắc/nam **0°**.
-- `__CHECK_EXCLUSION_ZONES__`: 0 vi phạm sông/quảng trường/cầu/đường/chân công trình.
-- 6 preset: drawCalls 50–62, tam giác 290.171–310.890, trung vị frame 9,5 ms (≈105 FPS).
+- `__CHECK_OBJECT_PLACEMENT__`: 96 nhóm, **0 chồng lấn**, **0 xung đột đường/sông/cầu**, độ lệch đường–cầu bắc/nam **0°**, **0** mẫu đường/làn xe trên nước ngoài cầu (|lat| tối đa 1,55 m ≤ nửa mặt cầu), cây/đèn **0** vi phạm.
+- `__CHECK_EXCLUSION_ZONES__`: 0 vi phạm sông/quảng trường/cầu/đường/chân công trình (cả cỏ, đá, cây và đèn).
+- 6 preset: drawCalls 50–62, tam giác 290.281–310.960, trung vị frame 9,9 ms (≈101 FPS).
 - Ảnh `?t=8`: hai khung cách 400 ms trùng hash pixel tuyệt đối.
 - Mobile 390×844: `qualityTier = mobile`, `pixelRatio = 1`, cỏ giảm còn 2.197 khóm, 0 vùng HUD chồng lấn.
 

@@ -455,6 +455,8 @@ export function buildClockTowerAndMarket(scene, batcher, colliders) {
   return {
     umbrellaCount,
     buildingCount: 2, // Clock Tower + Mint Pavilion
+    clockTowerBuilt: true,
+    mintPavilionBuilt: true,
     footprints: [
       { x: cx, z: cz, w: ct.width + 0.9, d: ct.depth + 0.9, yaw: 0, group: 'clock' },
       { x: mp.x, z: mp.z, w: mp.width + 0.9, d: mp.depth + 0.9, yaw: 0, group: 'mint' },

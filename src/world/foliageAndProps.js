@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANIME_PALETTE, PALETTE } from '../config/constants.js';
 import { ANIME_UNIFORMS, COMMON, FRAG, hexToLinearVec3 } from '../systems/animeAir.js';
+import { ROAD_HALF_WIDTH, createRoadSampler, pointInsideObb } from '../systems/spatial.js';
 import { createExclusionChecker } from './animeGrassAndFlowers.js';
 
 function mulberry32(seed) {
@@ -128,6 +129,8 @@ export function buildFoliageAndProps(
     placedFootprints,
     dynamicMaterials,
     roadCurve,
+    colliders = null,
+    solidFootprints = [],
   }
 ) {
   const rand = mulberry32(998877);
@@ -137,6 +140,7 @@ export function buildFoliageAndProps(
     roadCurve,
     placedFootprints,
   });
+  const roadSampler = createRoadSampler(roadCurve, 420);
   let instancedMeshCount = 0;
 
   const townClusterTrees = []; // { x, y, z, scale, rotY, isGolden, tintHex }
@@ -270,7 +274,9 @@ export function buildFoliageAndProps(
     const isTownCore = pt.z > -105 && pt.z < 68;
     if (isTownCore && i % 3 === 1) continue;
 
-    const offset = rv.halfWidth + (isTownCore ? 3.6 : 4.4 + rand() * 4.6);
+    // Natural banks slope down over ~9.5 m outside the quay town core; keep
+    // willows on the dry shoulder so trunks are grounded rather than floating.
+    const offset = rv.halfWidth + (isTownCore ? 3.6 : 8.2 + rand() * 3.2);
     const wx = pt.x + rv.nx * side * offset;
     const wz = pt.z + rv.nz * side * offset;
     if (bridgesSystem.queryBridges(wx, wz).onBridge) continue;
@@ -297,7 +303,8 @@ export function buildFoliageAndProps(
     }
     if (tooClose) continue;
 
-    const wy = Math.max(-0.35, terrainSystem.getTerrainHeight(wx, wz));
+    const wy = terrainSystem.getTerrainHeight(wx, wz);
+    if (wy < -0.35) continue;
     willowTrees.push({
       x: wx,
       y: wy,
@@ -312,7 +319,12 @@ export function buildFoliageAndProps(
   for (let i = 0; i < 20; i++) {
     const gx = -42 + (i % 5) * 14 + (rand() - 0.5) * 5;
     const gz = -222 - Math.floor(i / 5) * 10 + (rand() - 0.5) * 5;
-    const gy = Math.max(-1.0, terrainSystem.getTerrainHeight(gx, gz));
+    // The northern valley grove crosses the river corridor; skip wet cells
+    const rvGrove = riverSystem.queryRiver(gx, gz);
+    if (rvGrove.bankDist < 5.0) continue;
+    if (hitsTownStructure(gx, gz, 4.4)) continue;
+    const gy = terrainSystem.getTerrainHeight(gx, gz);
+    if (gy < 0.5) continue;
     hillTrees.push({
       x: gx,
       y: gy,
@@ -331,6 +343,8 @@ export function buildFoliageAndProps(
     const tx = Math.cos(angle) * rad;
     const tz = Math.sin(angle) * rad;
 
+    const rvHill = riverSystem.queryRiver(tx, tz);
+    if (rvHill.bankDist < 5.0) continue;
     if (hitsTownStructure(tx, tz, 4.4)) continue;
 
     const ty = terrainSystem.getTerrainHeight(tx, tz);
@@ -736,6 +750,7 @@ export function buildFoliageAndProps(
       if (Math.hypot(lx - willowTrees[k].x, lz - willowTrees[k].z) < 2.2) return;
     }
     lampPositions.push([lx, y, lz]);
+    if (colliders) colliders.addCircle(lx, lz, 0.2);
   }
 
   const promenadeTs = [0.28, 0.34, 0.42, 0.49, 0.57, 0.64];
@@ -931,6 +946,66 @@ export function buildFoliageAndProps(
     r: 1.4 * t.scale,
   }));
 
+  function checkFoliagePlacements() {
+    let treeRoadViolations = 0;
+    let treeRiverViolations = 0;
+    let treeBuildingViolations = 0;
+    let lampRoadViolations = 0;
+    let lampRiverViolations = 0;
+    let lampBuildingViolations = 0;
+    let floatingWillows = 0;
+
+    function insideBuilding(x, z) {
+      for (let i = 0; i < solidFootprints.length; i++) {
+        const fp = solidFootprints[i];
+        if (fp.w && fp.d) {
+          if (pointInsideObb(x, z, fp, 0.12)) return true;
+        } else if (Math.hypot(x - fp.x, z - fp.z) < fp.r) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function checkTree(x, z) {
+      const rv = riverSystem.queryRiver(x, z);
+      if (rv.bankDist < 0.0) treeRiverViolations += 1;
+      if (roadSampler.distance(x, z) < ROAD_HALF_WIDTH) treeRoadViolations += 1;
+      if (insideBuilding(x, z)) treeBuildingViolations += 1;
+    }
+
+    for (let i = 0; i < townClusterTrees.length; i++) checkTree(townClusterTrees[i].x, townClusterTrees[i].z);
+    for (let i = 0; i < willowTrees.length; i++) {
+      const w = willowTrees[i];
+      checkTree(w.x, w.z);
+      if (Math.abs(w.y - terrainSystem.getTerrainHeight(w.x, w.z)) > 0.05) floatingWillows += 1;
+    }
+    for (let i = 0; i < hillTrees.length; i++) checkTree(hillTrees[i].x, hillTrees[i].z);
+
+    for (let i = 0; i < lampPositions.length; i++) {
+      const lx = lampPositions[i][0];
+      const lz = lampPositions[i][2];
+      if (bridgesSystem.queryBridges(lx, lz).onBridge) continue; // mounted on bridge parapets
+      const rv = riverSystem.queryRiver(lx, lz);
+      if (rv.bankDist < 0.0) lampRiverViolations += 1;
+      if (roadSampler.distance(lx, lz) < ROAD_HALF_WIDTH) lampRoadViolations += 1;
+      if (insideBuilding(lx, lz)) lampBuildingViolations += 1;
+    }
+
+    return {
+      checkedTrees: townClusterTrees.length + willowTrees.length + hillTrees.length,
+      checkedWillows: willowTrees.length,
+      checkedLamps: lampPositions.length,
+      treeRoadViolations,
+      treeRiverViolations,
+      treeBuildingViolations,
+      floatingWillows,
+      lampRoadViolations,
+      lampRiverViolations,
+      lampBuildingViolations,
+    };
+  }
+
   return {
     treeCount: townClusterTrees.length + hillTrees.length + willowTrees.length,
     clusterTreeCount: townClusterTrees.length,
@@ -944,6 +1019,7 @@ export function buildFoliageAndProps(
     ],
     lampPositions,
     instancedMeshCount,
+    checkFoliagePlacements,
     update: updatePedestrians,
   };
 }

@@ -119,13 +119,13 @@ export const GARDEN_SPEC = {
   centerX: -48.0,
   centerZ: 98.0,
   width: 36.0,
-  depth: 32.0,
+  depth: 34.0, // extended south strip clears shed from last bed row (1.4 m gap)
   cols: 4,
   rows: 4,
   bedW: 6.2,
   bedD: 5.2,
   gap: 1.6,
-  shedPos: [-56.0, 112.0],
+  shedPos: [-56.0, 113.9],
 };
 
 // Schematic closed ring road control points. The runtime road curve is rebuilt

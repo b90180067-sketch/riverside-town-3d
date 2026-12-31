@@ -55,24 +55,25 @@ function createLandmarksTelemetryObject() {
     position: [...p.orbit.position],
   }));
 
-  // Attach all 16 EVAL_CRITERIA.md boolean flags directly onto the 6-item array
+  // All 16 EVAL_CRITERIA.md boolean flags; values are filled from actual
+  // built systems via syncLandmarkFlags() once construction finishes.
   Object.assign(list, {
-    sCurveRiver: true,
-    southPortalBridge: true,
-    middleTrussBridge: true,
-    northStoneArchBridge: true,
-    concentricPlaza: true,
-    animatedFountain: true,
-    amphitheaterSteps: true,
-    clockTower: true,
-    marketUmbrellas: true,
-    northPinkPalazzo: true,
-    eastCurvedCreamBuilding: true,
-    southYellowArchBridge: true,
-    southClassicBlueFacade: true,
-    westTwinSpireBuilding: true,
-    southwestGardenPlots: true,
-    surroundingHills: true,
+    sCurveRiver: false,
+    southPortalBridge: false,
+    middleTrussBridge: false,
+    northStoneArchBridge: false,
+    concentricPlaza: false,
+    animatedFountain: false,
+    amphitheaterSteps: false,
+    clockTower: false,
+    marketUmbrellas: false,
+    northPinkPalazzo: false,
+    eastCurvedCreamBuilding: false,
+    southYellowArchBridge: false,
+    southClassicBlueFacade: false,
+    westTwinSpireBuilding: false,
+    southwestGardenPlots: false,
+    surroundingHills: false,
   });
 
   return list;
@@ -243,6 +244,29 @@ function init() {
     roadCurve
   );
 
+  // Derive the 16 landmark telemetry flags from the systems that were actually built.
+  {
+    const heroGroups = new Set(heroResult.footprints.map((f) => f.group));
+    Object.assign(landmarksObj, {
+      sCurveRiver: Boolean(riverVisuals.waterMesh?.geometry?.attributes?.position?.count > 0),
+      southPortalBridge: bridgesSystem.bridges.some((b) => b.id === 'south' && b.type === 'southPortal'),
+      middleTrussBridge: bridgesSystem.bridges.some((b) => b.id === 'central' && b.type === 'centralTruss'),
+      northStoneArchBridge: bridgesSystem.bridges.some((b) => b.id === 'north' && b.type === 'northStone'),
+      concentricPlaza: plazaSystem.plazaRadius >= 25 && plazaSystem.benchCount >= 8,
+      animatedFountain: plazaSystem.fountainParticleCount >= 200,
+      amphitheaterSteps: plazaSystem.amphitheaterStepCount === 7,
+      clockTower: clockMarketSystem.clockTowerBuilt === true && clockMarketSystem.buildingCount >= 2,
+      marketUmbrellas: clockMarketSystem.umbrellaCount >= 12,
+      northPinkPalazzo: heroGroups.has('H1'),
+      eastCurvedCreamBuilding: heroGroups.has('H2'),
+      southYellowArchBridge: heroGroups.has('H3'),
+      southClassicBlueFacade: heroGroups.has('H4'),
+      westTwinSpireBuilding: heroGroups.has('H6'),
+      southwestGardenPlots: gardenRoadsSystem.gardenBedCount >= 16,
+      surroundingHills: terrainSystem.getTerrainHeight(-320, -100) > 8,
+    });
+  }
+
   const foliageSystem = buildFoliageAndProps(scene, {
     riverSystem,
     terrainSystem,
@@ -253,6 +277,12 @@ function init() {
     placedFootprints: townResult.placedFootprints,
     dynamicMaterials,
     roadCurve,
+    colliders,
+    solidFootprints: [
+      ...heroResult.footprints,
+      ...clockMarketSystem.footprints,
+      ...townResult.placedFootprints.filter((f) => !f.isHill),
+    ],
   });
 
   // --- Build Anime World 3D Upgrade Systems (#2.2, #2.3, #2.4) ---
@@ -386,13 +416,19 @@ function init() {
     const bridgeViolations = gAudit.bridgeViolations + bAudit.bridgeViolations;
     const roadViolations = (gAudit.roadViolations || 0) + (bAudit.roadViolations || 0);
     const buildingViolations = (gAudit.buildingViolations || 0) + (bAudit.buildingViolations || 0);
+    const foliage = foliageSystem.checkFoliagePlacements();
+    const foliageViolations = foliage.treeRoadViolations + foliage.treeRiverViolations + foliage.treeBuildingViolations
+      + foliage.floatingWillows + foliage.lampRoadViolations + foliage.lampRiverViolations + foliage.lampBuildingViolations;
     return {
-      ok: riverViolations === 0 && plazaViolations === 0 && bridgeViolations === 0 && roadViolations === 0 && buildingViolations === 0,
+      ok: riverViolations === 0 && plazaViolations === 0 && bridgeViolations === 0 && roadViolations === 0
+        && buildingViolations === 0 && foliageViolations === 0,
       riverViolations,
       plazaViolations,
       bridgeViolations,
       roadViolations,
       buildingViolations,
+      foliageViolations,
+      foliage,
       checkedGrassCount: gAudit.checkedGrassCount,
       checkedBoulderCount: bAudit.checkedBoulderCount,
     };
@@ -449,8 +485,37 @@ function init() {
       if (bridgeHit) bridgeConflicts += 1;
     }
 
+    // Road ribbon & vehicle lanes must stay on bridge decks wherever over water
+    let roadOverWaterOffBridge = 0;
+    let maxRoadLatOnBridge = 0;
+    for (let i = 0; i < 480; i++) {
+      const t = i / 480;
+      const pt = roadCurve.getPointAt(t);
+      const tan = roadCurve.getTangentAt(t).normalize();
+      const nx = tan.z;
+      const nz = -tan.x;
+      for (const off of [-1.55, 0, 1.55]) {
+        const px = pt.x + nx * off;
+        const pz = pt.z + nz * off;
+        const rv = riverSystem.queryRiver(px, pz);
+        if (rv.dist < rv.halfWidth) {
+          const br = bridgesSystem.queryBridges(px, pz);
+          if (!br.onBridge) roadOverWaterOffBridge += 1;
+          else maxRoadLatOnBridge = Math.max(maxRoadLatOnBridge, Math.abs(br.lat));
+        }
+      }
+    }
+
+    const foliage = foliageSystem.checkFoliagePlacements();
+    const foliageViolations = foliage.treeRoadViolations + foliage.treeRiverViolations + foliage.treeBuildingViolations
+      + foliage.floatingWillows + foliage.lampRoadViolations + foliage.lampRiverViolations + foliage.lampBuildingViolations;
+
     return {
-      ok: overlapCount === 0 && roadConflicts === 0 && riverConflicts === 0 && bridgeConflicts === 0,
+      ok: overlapCount === 0 && roadConflicts === 0 && riverConflicts === 0 && bridgeConflicts === 0
+        && roadOverWaterOffBridge === 0 && foliageViolations === 0,
+      roadOverWaterOffBridge,
+      maxRoadLatOnBridge: Math.round(maxRoadLatOnBridge * 100) / 100,
+      foliage,
       overlapCount,
       overlapPairs,
       roadConflicts,
@@ -504,6 +569,7 @@ function init() {
   animeUpgradeStats.maskViolations.bridges = initialExclusionAudit.bridgeViolations;
   animeUpgradeStats.maskViolations.road = initialExclusionAudit.roadViolations;
   animeUpgradeStats.maskViolations.buildings = initialExclusionAudit.buildingViolations;
+  animeUpgradeStats.foliageAudit = initialExclusionAudit.foliage;
   stats.objectPlacementAudit = objectPlacementAudit;
 
   function syncTelemetryFromRender() {

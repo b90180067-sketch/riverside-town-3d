@@ -398,6 +398,7 @@ export function buildHeroBuildings(batcher, colliders) {
         }
       }
     }
+    colliders.addCircle(h2.x - 0.5, h2.z, 6.15);
     footprints.push({ x: h2.x - 0.5, z: h2.z, w: 12.6, d: 12.6, yaw: 0, group: 'H2' });
     buildingCount += 1;
   }
@@ -431,6 +432,8 @@ export function buildHeroBuildings(batcher, colliders) {
       }
     }
     colliders.addBox(h3.westX, h3.z, 11.8, 11.2, 0);
+    colliders.addBox(h3.x - 3.35, h3.z, 1.95, h3.spanD, 0);
+    colliders.addBox(h3.x + 3.35, h3.z, 1.95, h3.spanD, 0);
 
     // East flank house (1.0, 0, 56) — ochre yellow townhouse
     batcher.addBox('stucco', 9.0, 10.6, 10.5, {
@@ -845,6 +848,7 @@ export function buildHeroBuildings(batcher, colliders) {
     addHeroDetail(batcher, 0.42, 0.42, 0.42, tx, tz, 0, 0, h + 5.18, 0, 0xd9b96f);
 
     colliders.addBox(x, z, w + 1.6, d + 1.6, 0);
+    colliders.addCircle(tx, tz, turretR + 0.35);
     footprints.push(
       { x, z, w: w + 1.9, d: d + 1.9, yaw: 0, group: 'H5' },
       { x: tx, z: tz, w: (turretR + 0.2) * 2, d: (turretR + 0.2) * 2, yaw: 0, group: 'H5' }

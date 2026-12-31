@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE } from '../config/constants.js';
-import { PLAZA_SPEC } from '../config/layoutData.js';
+import { PLAZA_SPEC, UMBRELLA_POSITIONS } from '../config/layoutData.js';
 import { createPlazaBumpTexture, createPlazaTexture } from '../systems/textures.js';
 
 /**
@@ -391,13 +391,44 @@ export function buildPlazaAndAmphitheater(scene, batcher, colliders) {
         color: PALETTE.PLAZA_STONE,
       });
     }
+    colliders.addBox(bx, bz, 1.0, 3.05, -a);
   }
 
   // 5. 8 Classical Plaza Lamp Positions around r = 25.2m
+  // Keep lamp posts clear of the umbrella market canopies (west-south arc)
   const plazaLampPositions = [];
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + 0.22;
-    plazaLampPositions.push([Math.cos(a) * 25.2, 0.05, Math.sin(a) * 25.2]);
+  const lampAngles = [0.22, 0.22 + Math.PI / 4, 0.22 + Math.PI / 2, 0.22 + Math.PI * 0.75,
+    0.22 + Math.PI, 0.22 + Math.PI * 1.25, 0.22 + Math.PI * 1.5, 0.22 + Math.PI * 1.75];
+  function lampClearOfMarket(lx, lz) {
+    for (let i = 0; i < UMBRELLA_POSITIONS.length; i++) {
+      const ux = UMBRELLA_POSITIONS[i][0];
+      const uz = UMBRELLA_POSITIONS[i][1];
+      if (Math.hypot(lx - ux, lz - uz) < 2.85) return false;
+    }
+    return true;
+  }
+  for (let i = 0; i < lampAngles.length; i++) {
+    const a = lampAngles[i];
+    const lx = Math.cos(a) * 25.2;
+    const lz = Math.sin(a) * 25.2;
+    if (!lampClearOfMarket(lx, lz)) continue;
+    plazaLampPositions.push([lx, 0.05, lz]);
+    colliders.addCircle(lx, lz, 0.22);
+  }
+  // Replacement for any lamp skipped in the market arc (west-north gap near clock tower)
+  const fallbackLampAngles = [170, 186, 8, 205].map((d) => (d * Math.PI) / 180);
+  for (let i = 0; i < fallbackLampAngles.length && plazaLampPositions.length < 8; i++) {
+    const a = fallbackLampAngles[i];
+    const lx = Math.cos(a) * 25.2;
+    const lz = Math.sin(a) * 25.2;
+    if (!lampClearOfMarket(lx, lz)) continue;
+    let duplicate = false;
+    for (let k = 0; k < plazaLampPositions.length; k++) {
+      if (Math.hypot(lx - plazaLampPositions[k][0], lz - plazaLampPositions[k][2]) < 3.0) { duplicate = true; break; }
+    }
+    if (duplicate) continue;
+    plazaLampPositions.push([lx, 0.05, lz]);
+    colliders.addCircle(lx, lz, 0.22);
   }
 
   function update(elapsed) {
@@ -448,6 +479,10 @@ export function buildPlazaAndAmphitheater(scene, batcher, colliders) {
   return {
     plazaLampPositions,
     amphitheaterTreePositions,
+    plazaRadius: radius,
+    fountainParticleCount: particleCount,
+    amphitheaterStepCount: steps,
+    benchCount: 8,
     update,
   };
 }
