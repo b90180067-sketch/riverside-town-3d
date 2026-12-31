@@ -1,8 +1,8 @@
 # Backlog & Theo dõi Issue — Cảnh 3D Thị trấn Bên Sông (Three.js)
 
 > **Cổng kiểm soát (Claim Gate):** Backlog (trực thuộc Researcher)  
-> **Trạng thái cổng:** `CLAIMED` — Epic `#1` đã `MERGED (488a3fb)`; đã phân loại, lọc trùng lặp và mở cổng triển khai cho **Epic `#2`**  
-> **Nhánh làm việc hiện tại (Working Branch):** `feat/anime-world-detail-upgrade` (tách từ `main` `488a3fb`; nhánh Epic `#1` cũ: `feat/riverside-town-3d`)  
+> **Trạng thái cổng:** `MERGED (e9d050a)` — **ĐÃ ĐÓNG CỔNG CLAIM.** Epic `#1` đã `MERGED (488a3fb)`; Epic `#2` đã hoàn tất và `MERGED (e9d050a)` vào `main`, không còn hạng mục mở.  
+> **Nhánh làm việc hiện tại (Working Branch):** `main` tại merge commit `e9d050a` (parents `488a3fb` + `4891651`); nhánh `feat/anime-world-detail-upgrade` đã land; nhánh Epic `#1` cũ: `feat/riverside-town-3d` (đã land)  
 > **Quy tắc bảo vệ nhánh `main`:** Nghiêm cấm push/merge trực tiếp vào `main`. Mọi thay đổi phải đi qua PR trên nhánh feature qua nhánh Engineering (Engineering Manager review + Perf Demon tối ưu + Research eval xanh). **Chỉ duy nhất Lander được phép merge vào `main`** sau khi toàn bộ tiêu chí kiểm định đạt chuẩn.
 
 ---
@@ -111,14 +111,14 @@ Dựng ứng dụng web 3D chạy bằng **Three.js** tái hiện trung thực b
 | Thuộc tính | Giá trị |
 | :--- | :--- |
 | **ID** | `#2` |
-| **Trạng thái** | `CLAIMED` |
+| **Trạng thái** | `MERGED (e9d050a)` |
 | **Loại / Nhãn** | `enhancement`, `anime-world-3d`, `cel-shading`, `glsl-shaders`, `instancing`, `three.js` |
 | **Độ ưu tiên** | `P0` (Yêu cầu trực tiếp từ người dùng `thuanhoang`) |
 | **Mức độ nghiêm trọng / Độ phức tạp** | Cao — Nâng cấp toàn diện vật liệu/shader vẽ tay anime, sinh thái 3 lớp, hạt giải tích và sóng hiện cảnh nhưng bảo toàn 100% kiến trúc & địa danh nền |
-| **Nhánh làm việc** | `feat/anime-world-detail-upgrade` (tách từ `main` `488a3fb`) |
+| **Nhánh làm việc** | `feat/anime-world-detail-upgrade` (tách từ `main` `488a3fb`) → đã land vào `main` tại `e9d050a` |
 | **Phụ thuộc đầu vào** | Bộ kỹ năng `anime-world-3d.skill` (`SKILL.md`, `references/video-specs.md`, `assets/starter/src/*.ts`), Định hướng mỹ thuật & bảng màu giao thoa (Researcher — `docs/STRATEGY.md`), Đặc tả kỹ thuật `v2.0.0` (Formalizer — `docs/SPEC.md`), Bộ cổng kiểm định `G5.1`–`G5.6` (Research — `docs/EVAL_CRITERIA.md`) |
 | **Kiểm tra trùng lặp** | Không trùng lặp — Nâng cấp trực tiếp trên nền sản phẩm Epic `#1` (`488a3fb`), không tạo repo mới và không thay đổi phạm vi đã merge của `#1` |
-| **Quy tắc Claim** | Đã thông qua cổng Backlog; 6 sub-issue (`#2.1`–`#2.6`) có ranh giới module/trách nhiệm tách biệt, chặn mọi claim mơ hồ hoặc vượt phạm vi. |
+| **Quy tắc Claim** | Đã thông qua cổng Backlog; 6 sub-issue (`#2.1`–`#2.6`) có ranh giới module/trách nhiệm tách biệt, chặn mọi claim mơ hồ hoặc vượt phạm vi. **Cổng claim đã đóng:** Epic `#2` hoàn tất & đã land, không còn hạng mục mở để nhận. |
 
 ### Mục tiêu, Phạm vi & Ràng buộc Bảo toàn Kiến trúc
 - **Mục tiêu:** Nâng cấp chất lượng mỹ thuật và chiều sâu cảnh 3D Thị trấn Bên Sông bằng các kỹ thuật cốt lõi từ `anime-world-3d.skill` (cel-shading pha bóng xanh lam, trời mây FBM động, đất/cỏ vẽ tay + cỏ khóm góc vàng uốn gió `t²`, cây 11 cụm lá pháp tuyến giả + cây vàng thu điểm nhấn, đá gọt phủ rêu & bong lớp flake, sinh thái 3 lớp Gần–Giữa–Xa, hạt giải tích có cản & trọng lực, sóng mọc thế giới `uWave` từ `(0,0,0)` và chế độ đóng băng thời gian `?t=8`).
@@ -126,17 +126,17 @@ Dựng ứng dụng web 3D chạy bằng **Three.js** tái hiện trung thực b
 - **Bảo toàn 100% tính năng & địa danh Epic `#1`:** Toàn bộ **16/16 địa danh**, **3 cây cầu parabol**, **100 công trình pastel**, hệ điều hướng **`Orbit ↔ Walk`** bám mặt cầu, **6 điểm dừng (`0..5`)** và **4 buổi ánh sáng** (`morning`, `afternoon`, `sunset`, `night`).
 - **Luật cứng kỹ thuật:** `discard` chỉ đặt trong fragment shader (`FRAG`, không nằm ở `COMMON`), mọi màu hex qua `THREE.Color` (Linear) kèm `#include <colorspace_fragment>`, hàm mask sông/đường/quảng trường đồng bộ tuyệt đối giữa JS và GLSL.
 
-### Điều kiện hoàn thành (Definition of Done)
-- Toàn bộ 6 hạng mục con (`#2.1` → `#2.6`) hoàn tất trên nhánh `feat/anime-world-detail-upgrade` mà không đụng chạm trực tiếp nhánh `main`.
-- Đạt 100% toàn bộ cổng kiểm định cũ (`G1`–`G4`, gồm 16/16 địa danh & đi bộ qua cầu `G3.3`) và cổng mới (`G5.1`–`G5.6`), `0` lỗi console/GLSL, đầy đủ `window.__SCENE_STATS__.animeUpgrade`.
-- PR qua review của **Engineering Manager** và được duy nhất **Lander** merge vào `main`.
+### Điều kiện hoàn thành (Definition of Done) — ✅ ĐÃ ĐỦ
+- [x] Toàn bộ 6 hạng mục con (`#2.1` → `#2.6`) hoàn tất trên nhánh `feat/anime-world-detail-upgrade` mà không đụng chạm trực tiếp nhánh `main` — `#2.1`–`#2.4` hoàn tất trong `b004bee` (delta sửa HUD mobile `7b23afc`), đã land tại `e9d050a`.
+- [x] Đạt 100% toàn bộ cổng kiểm định cũ (`G1`–`G4`, gồm 16/16 địa danh & đi bộ qua cầu `G3.3`) và cổng mới (`G5.1`–`G5.6`), `0` lỗi console/GLSL, đầy đủ `window.__SCENE_STATS__.animeUpgrade` — `docs/EVAL_REPORT.md` kết luận **GATE PASS 20/20 Hard + 1/1 Soft**; `#2.5` `docs/PERF_REPORT.md` **PASS**.
+- [x] PR qua review của **Engineering Manager** (`docs/PR_REVIEW.md` **APPROVED**, gồm delta `7b23afc` **APPROVED**) và được duy nhất **Lander** merge vào `main` tại merge commit `e9d050a` (parents `488a3fb` + `4891651`).
 
 ---
 
 ## Danh sách Hạng mục con Epic `#2` (Sub-issues)
 
 ### `#2.1` — Hệ ánh sáng Anime Cel-Shading pha bóng xanh lam, vòm trời mây tích FBM động & đồng bộ 4 buổi nắng
-- **Trạng thái:** `CLAIMED` (Ready for Execution sau khi Pha 1 docs chốt xong)
+- **Trạng thái:** `MERGED (e9d050a)` — hoàn tất trong `b004bee` → `7b23afc` → `e9d050a`; `G5.1` PASS (`docs/EVAL_REPORT.md`)
 - **Owner:** `Executor`
 - **Ưu tiên:** `P0`
 - **Phạm vi công việc:**
@@ -148,7 +148,7 @@ Dựng ứng dụng web 3D chạy bằng **Three.js** tái hiện trung thực b
 ---
 
 ### `#2.2` — Shader địa hình vẽ tay 2 tông cỏ–đất & thảm cỏ khóm góc vàng uốn gió bậc hai (`InstancedBufferGeometry`)
-- **Trạng thái:** `CLAIMED` (Ready for Execution sau khi `#2.1` chốt uniform `animeAir`)
+- **Trạng thái:** `MERGED (e9d050a)` — hoàn tất trong `b004bee` → `7b23afc` → `e9d050a`; `G5.2`/`G5.3` PASS (`docs/EVAL_REPORT.md`)
 - **Owner:** `Executor`
 - **Ưu tiên:** `P0`
 - **Phạm vi công việc:**
@@ -160,7 +160,7 @@ Dựng ứng dụng web 3D chạy bằng **Three.js** tái hiện trung thực b
 ---
 
 ### `#2.3` — Cây Anime 11 cụm lá pháp tuyến giả, điểm nhấn cây vàng thu, liễu rủ ven sông & đá tảng gọt mặt phủ rêu
-- **Trạng thái:** `CLAIMED` (Ready for Execution sau khi `#2.1` chốt uniform `animeAir`)
+- **Trạng thái:** `MERGED (e9d050a)` — hoàn tất trong `b004bee` → `7b23afc` → `e9d050a`; `G5.2`/`G5.3` PASS (`docs/EVAL_REPORT.md`)
 - **Owner:** `Executor`
 - **Ưu tiên:** `P0`
 - **Phạm vi công việc:**
@@ -172,7 +172,7 @@ Dựng ứng dụng web 3D chạy bằng **Three.js** tái hiện trung thực b
 ---
 
 ### `#2.4` — Sinh thái 3 lớp Gần–Giữa–Xa, hệ hạt giải tích, sóng mọc thế giới `uWave`, `?t=8` & quầng sáng nhẹ
-- **Trạng thái:** `CLAIMED` (Ready for Execution sau khi `#2.1`–`#2.3` hoàn thiện khung cảnh)
+- **Trạng thái:** `MERGED (e9d050a)` — hoàn tất trong `b004bee` → `7b23afc` → `e9d050a`; `G5.2`, `G5.4`, `G5.5` PASS (`docs/EVAL_REPORT.md`)
 - **Owner:** `Executor`
 - **Ưu tiên:** `P0`
 - **Phạm vi công việc:**
@@ -186,7 +186,7 @@ Dựng ứng dụng web 3D chạy bằng **Three.js** tái hiện trung thực b
 ---
 
 ### `#2.5` — Tối ưu hiệu năng WebGL cho Shader & Instancing mới (Ngân sách Draw Calls, Mobile Scaling & VRAM)
-- **Trạng thái:** `CLAIMED` (Chặn mở cho tới khi `#2.1`–`#2.4` hoàn tất bản dựng đầu trên `feat/anime-world-detail-upgrade`)
+- **Trạng thái:** `MERGED (e9d050a)` — **PASS**; `docs/PERF_REPORT.md` xác nhận `PASS` trên `b004bee` → `7b23afc` → `e9d050a`
 - **Owner:** `Perf Demon`
 - **Ưu tiên:** `P0`
 - **Phạm vi công việc:**
@@ -199,7 +199,7 @@ Dựng ứng dụng web 3D chạy bằng **Three.js** tái hiện trung thực b
 ---
 
 ### `#2.6` — Kiểm định thực nghiệm toàn diện (`G1`–`G5`), Review PR kỹ thuật và Landing vào `main`
-- **Trạng thái:** `CLAIMED` (Chặn mở cho tới khi `#2.5` hoàn tất tối ưu trên `feat/anime-world-detail-upgrade`)
+- **Trạng thái:** `MERGED (e9d050a)` — eval `docs/EVAL_REPORT.md` **GATE PASS 20/20 Hard + 1/1 Soft**; review `docs/PR_REVIEW.md` **APPROVED** + delta `7b23afc` **APPROVED**; landing `e9d050a`
 - **Owners:** `Research`, `Engineering Manager`, `Lander`
 - **Ưu tiên:** `P0`
 - **Phạm vi công việc & Phân trách:**
@@ -220,10 +220,12 @@ Dựng ứng dụng web 3D chạy bằng **Three.js** tái hiện trung thực b
 | `#1.3` | Quần thể nhà phố pastel Địa Trung Hải, vườn rau & đường vành đai có xe | Executor | `feat/riverside-town-3d` → `main` | `MERGED (488a3fb)` |
 | `#1.4` | Điều hướng 2 chế độ (Bay / Đi bộ), 6 điểm teleport, nắng chiều & HUD | Executor | `feat/riverside-town-3d` → `main` | `MERGED (488a3fb)` |
 | `#1.5` | Tối ưu WebGL (`InstancedMesh`), kiểm định `window.__SCENE_STATS__`, review & merge | Perf Demon, Research, Engineering Manager, Lander | `feat/riverside-town-3d` → `main` | `MERGED (488a3fb)` |
-| `#2` | Nâng cấp Chi tiết Cảnh 3D theo `anime-world-3d.skill` — Epic | Toàn đội (Gate: Backlog) | `feat/anime-world-detail-upgrade` | `CLAIMED` |
-| `#2.1` | Hệ ánh sáng Anime Cel-Shading pha bóng xanh lam, vòm trời mây FBM động & đồng bộ 4 buổi nắng | Executor | `feat/anime-world-detail-upgrade` | `CLAIMED` |
-| `#2.2` | Shader địa hình vẽ tay 2 tông cỏ–đất & thảm cỏ khóm góc vàng uốn gió `t²` kèm mask không xâm lấn | Executor | `feat/anime-world-detail-upgrade` | `CLAIMED` |
-| `#2.3` | Cây anime 11 cụm lá pháp tuyến giả, cây vàng thu `#C9A227`, liễu rủ, LOD đồi xa & đá gọt phủ rêu/flake | Executor | `feat/anime-world-detail-upgrade` | `CLAIMED` |
-| `#2.4` | Sinh thái 3 lớp Gần–Giữa–Xa, hạt giải tích (`drag=1.3, g=-5.5`), sóng `uWave`, `?t=8` & quầng sáng nhẹ | Executor | `feat/anime-world-detail-upgrade` | `CLAIMED` |
-| `#2.5` | Tối ưu hiệu năng WebGL (`drawCalls <= 180`/mục tiêu `<= 65`, `triangles <= 350k`, `0` heap alloc, mobile scaling, 0% VRAM leak) | Perf Demon | `feat/anime-world-detail-upgrade` | `CLAIMED` |
-| `#2.6` | Kiểm định thực nghiệm toàn diện (`G1`–`G5`), Review PR kỹ thuật & Landing vào `main` | Research, Engineering Manager, Lander | `feat/anime-world-detail-upgrade` → `main` | `CLAIMED` |
+| `#2` | Nâng cấp Chi tiết Cảnh 3D theo `anime-world-3d.skill` — Epic | Toàn đội (Gate: Backlog) | `feat/anime-world-detail-upgrade` → `main` | `MERGED (e9d050a)` |
+| `#2.1` | Hệ ánh sáng Anime Cel-Shading pha bóng xanh lam, vòm trời mây FBM động & đồng bộ 4 buổi nắng | Executor | `feat/anime-world-detail-upgrade` → `main` | `MERGED (e9d050a)` — `b004bee` → `7b23afc` → `e9d050a` |
+| `#2.2` | Shader địa hình vẽ tay 2 tông cỏ–đất & thảm cỏ khóm góc vàng uốn gió `t²` kèm mask không xâm lấn | Executor | `feat/anime-world-detail-upgrade` → `main` | `MERGED (e9d050a)` — `b004bee` → `7b23afc` → `e9d050a` |
+| `#2.3` | Cây anime 11 cụm lá pháp tuyến giả, cây vàng thu `#C9A227`, liễu rủ, LOD đồi xa & đá gọt phủ rêu/flake | Executor | `feat/anime-world-detail-upgrade` → `main` | `MERGED (e9d050a)` — `b004bee` → `7b23afc` → `e9d050a` |
+| `#2.4` | Sinh thái 3 lớp Gần–Giữa–Xa, hạt giải tích (`drag=1.3, g=-5.5`), sóng `uWave`, `?t=8` & quầng sáng nhẹ | Executor | `feat/anime-world-detail-upgrade` → `main` | `MERGED (e9d050a)` — `b004bee` → `7b23afc` → `e9d050a` |
+| `#2.5` | Tối ưu hiệu năng WebGL (`drawCalls <= 180`/mục tiêu `<= 65`, `triangles <= 350k`, `0` heap alloc, mobile scaling, 0% VRAM leak) | Perf Demon | `feat/anime-world-detail-upgrade` → `main` | `MERGED (e9d050a)` — `docs/PERF_REPORT.md` PASS |
+| `#2.6` | Kiểm định thực nghiệm toàn diện (`G1`–`G5`), Review PR kỹ thuật & Landing vào `main` | Research, Engineering Manager, Lander | `feat/anime-world-detail-upgrade` → `main` | `MERGED (e9d050a)` — eval `GATE PASS 20/20 Hard + 1/1 Soft` (`docs/EVAL_REPORT.md`), review `APPROVED` + delta `7b23afc` `APPROVED` (`docs/PR_REVIEW.md`), landing `e9d050a` |
+
+> **Trạng thái cổng claim (Backlog):** `CLOSED` — **Epic `#2` đã hoàn tất & land vào `main` tại `e9d050a`**, toàn bộ `#2.1`–`#2.6` đạt `MERGED (e9d050a)`, **không còn hạng mục mở**; Epic `#1` giữ nguyên lịch sử `MERGED (488a3fb)`.
