@@ -205,6 +205,7 @@ export function createRiverSystem() {
       uBankShadowColor: { value: new THREE.Color(0x283520) },
       uFogColor: { value: new THREE.Color(0xd9d7ce) },
       uFogDensity: { value: 0.00145 },
+      uNightFactor: ANIME_UNIFORMS.uNightFactor,
     };
 
     const waterMat = new THREE.ShaderMaterial({
@@ -216,8 +217,9 @@ export function createRiverSystem() {
         void main() {
           vUv = uv;
           vec3 pos = position;
-          float wave = sin(uv.y * 5.2 - uTime * 1.45 + uv.x * 4.0) * 0.045
-                     + cos(uv.y * 9.0 + uTime * 1.1 - uv.x * 6.5) * 0.028;
+          float wave = sin(uv.y * 5.2 - uTime * 1.45 + uv.x * 4.0) * 0.05
+                     + cos(uv.y * 9.0 + uTime * 1.1 - uv.x * 6.5) * 0.032
+                     + sin((position.x + position.z) * 0.32 + uTime * 0.8) * 0.022;
           pos.y += wave;
           vec4 worldPos = modelMatrix * vec4(pos, 1.0);
           vWorldPos = worldPos.xyz;
@@ -238,46 +240,79 @@ export function createRiverSystem() {
         uniform vec3 uBankShadowColor;
         uniform vec3 uFogColor;
         uniform float uFogDensity;
+        uniform float uNightFactor;
 
         varying vec2 vUv;
         varying vec3 vWorldPos;
+
+        float waterHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+        float waterNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(waterHash(i), waterHash(i + vec2(1.0, 0.0)), f.x),
+            mix(waterHash(i + vec2(0.0, 1.0)), waterHash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
 
         void main() {
           float dWave = length(vWorldPos.xz - uWaveOrigin.xz);
           if (uWave < uWaveMax - 0.5 && dWave > uWave) discard;
 
-          // Animated dual-layer water ripples
-          float w1 = sin(vUv.y * 14.0 - uTime * 1.9 + sin(vUv.x * 8.0) * 1.4);
-          float w2 = cos(vUv.y * 23.0 - uTime * 2.4 - vUv.x * 13.0);
-          float w3 = sin((vWorldPos.x * 0.25 + vWorldPos.z * 0.18) + uTime * 1.2);
+          // Layered manga-water flow: long ribbons + broken glints + fine sparkle noise
+          float flowT = uTime;
+          float longBand = sin(vUv.y * 9.0 - flowT * 1.15 + sin(vUv.x * 7.0 + flowT * 0.25) * 1.3);
+          float crossBand = sin(vUv.y * 21.0 - flowT * 1.65 + vUv.x * 15.0);
+          float streakA = waterNoise(vec2(vUv.x * 13.0, vUv.y * 2.6 - flowT * 0.42));
+          float streakB = waterNoise(vec2(vUv.x * 29.0 + 3.0, vUv.y * 5.2 - flowT * 0.7));
+          float w1 = longBand * 0.55 + crossBand * 0.35 + (streakA - 0.5) * 1.4;
+          float w2 = crossBand * 0.5 + (streakB - 0.5) * 1.6;
+          float w3 = waterNoise(vWorldPos.xz * 0.33 + vec2(flowT * 0.2, -flowT * 0.16));
+
           vec3 normal = normalize(vec3(
-            (w1 * 0.065 + w2 * 0.045),
+            w1 * 0.085 + w2 * 0.045,
             1.0,
-            (w2 * 0.055 + w3 * 0.04)
+            w2 * 0.075 + (w1 - 0.1) * 0.03
           ));
 
           vec3 viewDir = normalize(cameraPosition - vWorldPos);
           float ndotv = clamp(dot(normal, viewDir), 0.0, 1.0);
-          float fresnel = pow(1.0 - ndotv, 3.0) * 0.62 + 0.08;
+          float fresnel = pow(1.0 - ndotv, 3.0) * 0.62 + 0.06;
 
-          // Mossy river tint darker near stone/willow banks, lighter in center channel
+          // Painted river palette: cool deep centre, turquoise shallow glints, dark mossy banks
+          float centerMix = smoothstep(0.25, 0.8, 0.5 + 0.5 * longBand + (streakA - 0.5) * 0.35);
+          vec3 baseWater = mix(uDeepColor * 0.92, uShallowColor * 1.12, centerMix * 0.58);
+          baseWater = mix(baseWater, vec3(0.32, 0.63, 0.64), smoothstep(0.62, 0.9, streakA) * 0.28);
+          baseWater *= mix(1.0, 0.42, uNightFactor);
+
           float bankEdge = abs(vUv.x * 2.0 - 1.0);
-          float bankShade = smoothstep(0.62, 0.98, bankEdge);
-          vec3 baseWater = mix(uShallowColor, uDeepColor, 0.55 + 0.25 * w3);
+          float bankShade = smoothstep(0.58, 0.98, bankEdge);
           baseWater = mix(baseWater, uBankShadowColor, bankShade * 0.68);
 
-          // Sky reflection + subtle warm pastel town bounce
-          vec3 skyRefl = mix(uSkyColor, uSunColor * 0.85, 0.18);
-          vec3 color = mix(baseWater, skyRefl, fresnel);
+          // Sky reflection + warm town glow near the centre channel
+          vec3 skyRefl = mix(uSkyColor * 0.92, uSunColor * 0.92, 0.22);
+          vec3 color = mix(baseWater, skyRefl, clamp(fresnel, 0.0, 0.85));
 
-          // Sun specular sparkle
+          // Broad painterly light ribbons on the water surface
+          float ribbon = smoothstep(0.58, 0.86, streakA) * smoothstep(0.35, 0.78, streakB);
+          color = mix(color, color + uSunColor * 0.16, ribbon * 0.55 * (1.0 - uNightFactor * 0.7));
+
+          // Crisp sun sparkles
           vec3 halfVec = normalize(uSunDir + viewDir);
-          float spec = pow(max(dot(normal, halfVec), 0.0), 72.0);
-          color += uSunColor * spec * 0.72;
+          float spec = pow(max(dot(normal, halfVec), 0.0), 96.0);
+          float sparkle = smoothstep(0.76, 0.94, streakB) * smoothstep(0.62, 0.9, crossBand * 0.5 + 0.5);
+          color += uSunColor * (spec * 0.95 + sparkle * 0.13) * (1.0 - uNightFactor * 0.8);
 
-          // Subtle foam/shimmer along edges
-          float rippleLine = smoothstep(0.84, 0.98, bankEdge) * (0.5 + 0.5 * w1);
-          color += vec3(0.14, 0.16, 0.14) * rippleLine * 0.35;
+          // Animated shore foam + wet edge shade
+          float edgeNoise = waterNoise(vec2(vUv.x * 6.0, vUv.y * 3.2 - flowT * 0.6));
+          float shoreFoam = smoothstep(0.88, 0.995, bankEdge + (edgeNoise - 0.5) * 0.075)
+                          * (0.55 + 0.45 * sin(vUv.y * 4.0 - flowT * 1.8 + edgeNoise * 3.0));
+          color = mix(color, vec3(0.84, 0.93, 0.9), shoreFoam * 0.42 * (1.0 - bankShade * 0.2));
+          color *= 1.0 - smoothstep(0.93, 1.0, bankEdge) * 0.16;
 
           // Exponential squared fog matching scene FogExp2
           float dist = length(cameraPosition - vWorldPos);

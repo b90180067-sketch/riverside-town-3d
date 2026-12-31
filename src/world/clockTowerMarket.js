@@ -8,11 +8,21 @@ import {
 } from '../config/layoutData.js';
 import { createClockFaceHandle } from '../systems/textures.js';
 
+function addTrim(batcher, sx, sy, sz, x, y, z, ry, color, extra = {}) {
+  batcher.addBox('detail', sx, sy, sz, {
+    x, y, z,
+    ry: ry + (extra.ry ?? 0),
+    rx: extra.rx ?? 0,
+    rz: extra.rz ?? 0,
+    color,
+  });
+}
+
 /**
  * Builds:
  * - 25.5m Clock Tower at (-30, 0, 4) with 4 live clock faces, open belfry + bronze bell & turquoise spire
- * - Mint-Green Arched Market Pavilion at (-36.5, 0, 10)
- * - Colorful Umbrella Market (12 umbrellas + 12 stalls via InstancedMesh)
+ * - Mint-Green Arched Market Pavilion moved to (-40.5, 0, 9.8) with a clear alley from the tower
+ * - Colorful Umbrella Market (12 umbrellas + 12 stalls via InstancedMesh, fabric valances & aisle lights)
  */
 export function buildClockTowerAndMarket(scene, batcher, colliders) {
   const ct = CLOCK_TOWER_SPEC;
@@ -205,10 +215,39 @@ export function buildClockTowerAndMarket(scene, batcher, colliders) {
     color: PALETTE.VERDIGRIS_LIGHT,
   });
 
+  // Clock tower finishing details: framed entrance, banners, corner pinnacles & weathervane
+  addTrim(batcher, 1.65, 3.15, 0.2, cx, 1.58, cz + d / 2 + 0.34, 0, 0x5a4634);
+  addTrim(batcher, 0.2, 3.48, 0.34, cx - 0.96, 1.74, cz + d / 2 + 0.36, 0, PALETTE.TRIM_WHITE);
+  addTrim(batcher, 0.2, 3.48, 0.34, cx + 0.96, 1.74, cz + d / 2 + 0.36, 0, PALETTE.TRIM_WHITE);
+  addTrim(batcher, 2.2, 0.26, 0.4, cx, 3.5, cz + d / 2 + 0.38, 0, PALETTE.TRIM_WHITE);
+  addTrim(batcher, 2.6, 0.18, 0.7, cx, 0.1, cz + d / 2 + 0.66, 0, 0xcfc3aa);
+  addTrim(batcher, 0.11, 0.16, 0.09, cx + 0.46, 1.62, cz + d / 2 + 0.46, 0, 0xd9b96f);
+  for (const sx of [-1.35, 1.35]) {
+    addTrim(batcher, 0.22, 0.08, 0.32, cx + sx, 2.95, cz + d / 2 + 0.52, 0, 0x3a3731);
+    batcher.addBox('lampGlow', 0.2, 0.32, 0.2, { x: cx + sx, y: 2.72, z: cz + d / 2 + 0.66, color: PALETTE.LAMP_GLOW });
+  }
+  for (const sx of [-2.1, 2.1]) {
+    addTrim(batcher, 0.08, 3.2, 0.1, cx + sx, 9.2, cz + d / 2 + 0.12, 0, 0x4d4335);
+    addTrim(batcher, 0.92, 2.15, 0.07, cx + sx + 0.5, 10.25, cz + d / 2 + 0.13, 0, sx < 0 ? 0xb9433a : 0x4d7a76);
+    addTrim(batcher, 0.92, 0.16, 0.09, cx + sx + 0.5, 9.26, cz + d / 2 + 0.13, 0, 0xd9b96f);
+  }
+  for (const sxp of [-1, 1]) {
+    for (const szp of [-1, 1]) {
+      batcher.addPyramid('verdigris', 0.62, 0.85, 0.62, {
+        x: cx + sxp * (w / 2 + 0.06),
+        y: 22.05,
+        z: cz + szp * (d / 2 + 0.06),
+        color: PALETTE.VERDIGRIS_DARK,
+      });
+    }
+  }
+  addTrim(batcher, 0.75, 0.09, 0.09, cx, 27.05, cz, 0, 0xd9b96f);
+  addTrim(batcher, 0.12, 0.28, 0.34, cx + 0.32, 27.05, cz, 0, 0xd9b96f, { ry: 0.5 });
+
   // Walk collider for Clock Tower
   colliders.addBox(cx, cz, w + 0.6, d + 0.6, 0);
 
-  // --- 2. MINT ARCHED PAVILION (-36.5, 0, 10.0) ---
+  // --- 2. MINT ARCHED PAVILION (clear of Clock Tower after layout correction) ---
   const mp = MINT_PAVILION_SPEC;
   // Main 2-story mint stucco volume
   batcher.addBox('stucco', mp.width, mp.height - 1.8, mp.depth, {
@@ -265,6 +304,39 @@ export function buildClockTowerAndMarket(scene, batcher, colliders) {
     rx: 0.22,
     color: PALETTE.AWNING_RED,
   });
+
+  // Pavilion finishing: arcade pilasters, framed entry, window sills, planters & roof ridge
+  const mpFrontZ = mp.z + mp.depth / 2;
+  for (const px of [-4.05, -1.35, 1.35, 4.05]) {
+    addTrim(batcher, 0.34, 5.75, 0.3, mp.x + px, 3.05, mpFrontZ + 0.08, 0, PALETTE.TRIM_WHITE);
+  }
+  for (const wxOff of [-2.7, 0, 2.7]) {
+    addTrim(batcher, 2.05, 0.16, 0.34, mp.x + wxOff, 0.24, mpFrontZ + 0.16, 0, PALETTE.TRIM_WHITE);
+    addTrim(batcher, 1.62, 0.14, 0.3, mp.x + wxOff, 3.78, mpFrontZ + 0.14, 0, PALETTE.TRIM_WHITE);
+    addTrim(batcher, 1.62, 0.14, 0.3, mp.x + wxOff, 5.62, mpFrontZ + 0.14, 0, PALETTE.TRIM_WHITE);
+  }
+  addTrim(batcher, 1.28, 2.42, 0.18, mp.x, 1.24, mpFrontZ + 0.2, 0, 0x5e4230);
+  addTrim(batcher, 0.19, 2.74, 0.28, mp.x - 0.8, 1.38, mpFrontZ + 0.22, 0, PALETTE.TRIM_WHITE);
+  addTrim(batcher, 0.19, 2.74, 0.28, mp.x + 0.8, 1.38, mpFrontZ + 0.22, 0, PALETTE.TRIM_WHITE);
+  addTrim(batcher, 1.96, 0.22, 0.32, mp.x, 2.72, mpFrontZ + 0.23, 0, PALETTE.TRIM_WHITE);
+  addTrim(batcher, 2.1, 0.17, 0.62, mp.x, 0.09, mpFrontZ + 0.42, 0, 0xcfc3aa);
+  addTrim(batcher, 0.1, 0.14, 0.09, mp.x + 0.38, 1.27, mpFrontZ + 0.31, 0, 0xd9b96f);
+  for (const sx of [-1.25, 1.25]) {
+    addTrim(batcher, 0.22, 0.08, 0.32, mp.x + sx, 2.98, mpFrontZ + 0.35, 0, 0x3a3731);
+    batcher.addBox('lampGlow', 0.2, 0.32, 0.2, { x: mp.x + sx, y: 2.75, z: mpFrontZ + 0.49, color: PALETTE.LAMP_GLOW });
+  }
+  // Striped valance on the existing burgundy awning
+  addTrim(batcher, 4.24, 0.2, 0.24, mp.x - 2.2, 2.98, mpFrontZ + 1.76, 0, 0xefe0bc);
+  for (const sx of [-3.4, 3.4]) {
+    addTrim(batcher, 1.45, 0.42, 0.55, mp.x + sx, 0.21, mpFrontZ + 0.62, 0, 0x6b4a31);
+    addTrim(batcher, 1.26, 0.42, 0.42, mp.x + sx, 0.5, mpFrontZ + 0.62, 0, 0x5a7f4a);
+    addTrim(batcher, 0.3, 0.22, 0.3, mp.x + sx - 0.3, 0.78, mpFrontZ + 0.62, 0, 0xd97666);
+    addTrim(batcher, 0.28, 0.2, 0.3, mp.x + sx + 0.28, 0.77, mpFrontZ + 0.62, 0, 0xe5b03f);
+  }
+  // Barrel-vault ridge & end finials
+  addTrim(batcher, mp.width + 0.3, 0.14, 0.34, mp.x, 8.42, mp.z, 0, 0xa8c2bc);
+  addTrim(batcher, 0.18, 0.5, 0.34, mp.x - mp.width / 2 - 0.1, 8.22, mp.z, 0, 0x6ca89d);
+  addTrim(batcher, 0.18, 0.5, 0.34, mp.x + mp.width / 2 + 0.1, 8.22, mp.z, 0, 0x6ca89d);
 
   colliders.addBox(mp.x, mp.z, mp.width + 0.4, mp.depth + 0.4, 0);
 
@@ -342,9 +414,31 @@ export function buildClockTowerAndMarket(scene, batcher, colliders) {
         color: crateColors[(i + c + 5) % crateColors.length],
       });
     }
+    // Fabric valance strips around the square canopy base
+    const canopyHex = UMBRELLA_COLORS[i % UMBRELLA_COLORS.length];
+    const halfSide = 1.52;
+    addTrim(batcher, 0.08, 0.17, halfSide * 2 + 0.08, ux - halfSide, 2.24, uz, 0, canopyHex);
+    addTrim(batcher, 0.08, 0.17, halfSide * 2 + 0.08, ux + halfSide, 2.24, uz, 0, canopyHex);
+    addTrim(batcher, halfSide * 2 + 0.08, 0.17, 0.08, ux, 2.24, uz - halfSide, 0, canopyHex);
+    addTrim(batcher, halfSide * 2 + 0.08, 0.17, 0.08, ux, 2.24, uz + halfSide, 0, canopyHex);
 
     // Small walk collider for each stall table (leaves wide 3.6m central aisle walkable)
     colliders.addCircle(ux, uz + 0.2, 0.85);
+  }
+
+  // Catenary-style market aisle string lights (4 swags across the walkway)
+  for (let s = 0; s < 4; s++) {
+    const sx = -30.5 + s * 4.0;
+    addTrim(batcher, 0.045, 0.045, 4.4, sx, 3.02, 19.1, 0, 0x3d352c);
+    for (const dz of [-1.25, 0, 1.25]) {
+      const sag = dz === 0 ? 0.22 : 0.05;
+      batcher.addBox('lampGlow', 0.15, 0.2, 0.15, {
+        x: sx,
+        y: 2.93 - sag,
+        z: 19.1 + dz,
+        color: PALETTE.LAMP_GLOW,
+      });
+    }
   }
 
   canopyInstanced.instanceMatrix.needsUpdate = true;
@@ -361,6 +455,10 @@ export function buildClockTowerAndMarket(scene, batcher, colliders) {
   return {
     umbrellaCount,
     buildingCount: 2, // Clock Tower + Mint Pavilion
+    footprints: [
+      { x: cx, z: cz, w: ct.width + 0.9, d: ct.depth + 0.9, yaw: 0, group: 'clock' },
+      { x: mp.x, z: mp.z, w: mp.width + 0.9, d: mp.depth + 0.9, yaw: 0, group: 'mint' },
+    ],
     instancedMeshCount: 3,
     updateClockHour(hour) {
       clockHandle.updateHour(hour);

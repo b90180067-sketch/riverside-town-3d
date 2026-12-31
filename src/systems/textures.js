@@ -144,6 +144,201 @@ export function createStuccoTexture() {
 }
 
 /**
+ * Grayscale height maps for subtle bump detail on the procedural plaster/tile/stone materials.
+ */
+export function createStuccoBumpTexture() {
+  const size = 256;
+  const canvas = createCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  let seed = 7127;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 3600; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const w = 2 + rand() * 10;
+    const h = 1 + rand() * 5;
+    const v = 108 + Math.floor(rand() * 50);
+    ctx.fillStyle = `rgba(${v},${v},${v},0.28)`;
+    ctx.fillRect(x, y, w, h);
+  }
+  ctx.strokeStyle = 'rgba(170,170,170,0.2)';
+  ctx.lineWidth = 1;
+  for (let y = 16; y < size; y += 32) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
+    ctx.stroke();
+  }
+  const tex = finalizeTexture(canvas, { repeatX: 2, repeatY: 2, srgb: false });
+  return tex;
+}
+
+export function createRoofBumpTexture() {
+  const size = 256;
+  const canvas = createCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#5a5a5a';
+  ctx.fillRect(0, 0, size, size);
+  const rowH = 16;
+  const colW = 16;
+  for (let y = 0; y < size; y += rowH) {
+    const offset = ((y / rowH) % 2) * (colW / 2);
+    for (let x = -colW; x < size + colW; x += colW) {
+      // Each tile gets a soft rounded highlight crest
+      const g = ctx.createLinearGradient(x + offset, 0, x + offset + colW, 0);
+      g.addColorStop(0, '#6d6d6d');
+      g.addColorStop(0.5, '#d6d6d6');
+      g.addColorStop(1, '#6d6d6d');
+      ctx.fillStyle = g;
+      ctx.fillRect(x + offset + 1, y + 1, colW - 2, rowH - 3);
+    }
+    ctx.fillStyle = '#2c2c2c';
+    ctx.fillRect(0, y + rowH - 2, size, 2);
+  }
+  return finalizeTexture(canvas, { repeatX: 3, repeatY: 3, srgb: false });
+}
+
+export function createStoneBumpTexture() {
+  const size = 256;
+  const canvas = createCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#7a7a7a';
+  ctx.fillRect(0, 0, size, size);
+  const rowH = 24;
+  let seed = 8821;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let row = 0; row < size / rowH; row++) {
+    const y = row * rowH;
+    const offset = (row % 2) * 24;
+    for (let x = -48; x < size + 48; x += 48) {
+      const v = 150 + Math.floor(rand() * 70);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(x + offset + 2, y + 2, 44, rowH - 4);
+      // Rough chipped edge noise
+      for (let n = 0; n < 10; n++) {
+        const nx = x + offset + rand() * 44;
+        const ny = y + 2 + rand() * (rowH - 4);
+        const nv = 90 + Math.floor(rand() * 120);
+        ctx.fillStyle = `rgba(${nv},${nv},${nv},0.35)`;
+        ctx.fillRect(nx, ny, 2 + rand() * 4, 2);
+      }
+    }
+    ctx.fillStyle = '#3e3e3e';
+    ctx.fillRect(0, y - 1, size, 3);
+  }
+  return finalizeTexture(canvas, { repeatX: 2, repeatY: 2, srgb: false });
+}
+
+export function createWoodTexture() {
+  const size = 256;
+  const canvas = createCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f1ebe2';
+  ctx.fillRect(0, 0, size, size);
+  let seed = 5521;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let x = 0; x < size; x += 5) {
+    const v = 205 + Math.floor(rand() * 36);
+    ctx.fillStyle = `rgba(${v},${v - 6},${v - 12},0.5)`;
+    ctx.fillRect(x, 0, 2 + rand() * 2, size);
+  }
+  ctx.strokeStyle = 'rgba(125,100,74,0.22)';
+  ctx.lineWidth = 1;
+  for (let k = 0; k < 16; k++) {
+    const x = rand() * size;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(x + 5, size * 0.3, x - 4, size * 0.6, x + 2, size);
+    ctx.stroke();
+  }
+  return finalizeTexture(canvas, { repeatX: 2, repeatY: 2 });
+}
+
+export function createWoodBumpTexture() {
+  const size = 256;
+  const canvas = createCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  let seed = 3377;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 120; i++) {
+    const x = rand() * size;
+    const v = 55 + Math.floor(rand() * 150);
+    ctx.strokeStyle = `rgba(${v},${v},${v},0.28)`;
+    ctx.lineWidth = 1 + rand() * 2;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(x + 4, size * 0.35, x - 4, size * 0.65, x + 1, size);
+    ctx.stroke();
+  }
+  return finalizeTexture(canvas, { repeatX: 2, repeatY: 2, srgb: false });
+}
+
+export function createPlazaBumpTexture() {
+  const size = 1024;
+  const canvas = createCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+  const cx = size / 2;
+  const cy = size / 2;
+  const R = size / 2;
+  const toPx = (m) => (m / 26.0) * R;
+  ctx.fillStyle = '#8c8c8c';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle concentric paver rows
+  for (let m = 0.8; m < 26; m += 0.55) {
+    const v = 138 + Math.floor(Math.abs(Math.sin(m * 7.3)) * 72);
+    ctx.strokeStyle = `rgb(${v},${v},${v})`;
+    ctx.lineWidth = Math.max(2, toPx(0.38));
+    ctx.beginPath();
+    ctx.arc(cx, cy, toPx(m), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Darker grout rings
+  ctx.strokeStyle = 'rgba(38,38,38,0.8)';
+  for (let m = 1.5; m <= 26; m += 1.5) {
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, toPx(m), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Radial joints
+  ctx.save();
+  ctx.translate(cx, cy);
+  for (let i = 0; i < 48; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI) / 24);
+    ctx.strokeStyle = i % 4 === 0 ? 'rgba(30,30,30,0.8)' : 'rgba(58,58,58,0.48)';
+    ctx.lineWidth = i % 4 === 0 ? 5 : 2.5;
+    ctx.beginPath();
+    ctx.moveTo(toPx(5.2), 0);
+    ctx.lineTo(toPx(26), 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+  const tex = finalizeTexture(canvas, { repeatX: 1, repeatY: 1, srgb: false });
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/**
  * Subtle terracotta roof tile pattern (neutral light tone for vertexColor multiplication)
  */
 export function createRoofTileTexture() {
@@ -332,12 +527,17 @@ export function createMaterialLibrary() {
   const stuccoTex = createStuccoTexture();
   const roofTex = createRoofTileTexture();
   const stoneTex = createStoneTexture();
+  const woodTex = createWoodTexture();
+  const stuccoBump = createStuccoBumpTexture();
+  const roofBump = createRoofBumpTexture();
+  const stoneBump = createStoneBumpTexture();
+  const woodBump = createWoodBumpTexture();
 
   const windowLitMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.25,
-    metalness: 0.15,
+    roughness: 0.2,
+    metalness: 0.28,
     emissive: new THREE.Color(0xffca6b),
     emissiveIntensity: 0.0,
   });
@@ -368,53 +568,64 @@ export function createMaterialLibrary() {
     stucco: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: stuccoTex,
+      bumpMap: stuccoBump,
+      bumpScale: 0.045,
       vertexColors: true,
-      roughness: 0.82,
+      roughness: 0.8,
       metalness: 0.0,
     }),
     roofTile: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: roofTex,
+      bumpMap: roofBump,
+      bumpScale: 0.07,
       vertexColors: true,
-      roughness: 0.76,
-      metalness: 0.02,
+      roughness: 0.72,
+      metalness: 0.03,
     }),
     verdigris: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
-      roughness: 0.52,
-      metalness: 0.22,
+      roughness: 0.44,
+      metalness: 0.32,
     }),
     stone: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: stoneTex,
+      bumpMap: stoneBump,
+      bumpScale: 0.075,
       vertexColors: true,
-      roughness: 0.86,
+      roughness: 0.84,
       metalness: 0.0,
     }),
     slate: new THREE.MeshStandardMaterial({
       color: 0xffffff,
+      bumpMap: roofBump,
+      bumpScale: 0.055,
       vertexColors: true,
-      roughness: 0.68,
-      metalness: 0.08,
+      roughness: 0.64,
+      metalness: 0.1,
     }),
     truss: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
-      roughness: 0.45,
-      metalness: 0.38,
+      roughness: 0.38,
+      metalness: 0.52,
     }),
     wood: new THREE.MeshStandardMaterial({
       color: 0xffffff,
+      map: woodTex,
+      bumpMap: woodBump,
+      bumpScale: 0.055,
       vertexColors: true,
-      roughness: 0.88,
+      roughness: 0.85,
       metalness: 0.0,
     }),
     windowDark: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
-      roughness: 0.28,
-      metalness: 0.2,
+      roughness: 0.2,
+      metalness: 0.34,
     }),
     windowLit: windowLitMat,
     asphalt: new THREE.MeshStandardMaterial({
@@ -427,10 +638,17 @@ export function createMaterialLibrary() {
     carHeadlight: carHeadlightMat,
     carTaillight: carTaillightMat,
   };
+  // Small facade trims reuse the plaster material in a non-shadow-casting batch
+  // so added close-up detail stays cheap in the shadow pass.
+  materials.detail = materials.stucco;
 
   // Inject synchronized world reveal wave `uWave` across all architectural & vehicle materials
+  const patchedMaterials = new Set();
   for (const mat of Object.values(materials)) {
-    patchMaterialWithWave(mat);
+    if (!patchedMaterials.has(mat)) {
+      patchMaterialWithWave(mat);
+      patchedMaterials.add(mat);
+    }
   }
 
   return {

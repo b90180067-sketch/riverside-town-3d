@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PALETTE } from '../config/constants.js';
 import { PLAZA_SPEC } from '../config/layoutData.js';
-import { createPlazaTexture } from '../systems/textures.js';
+import { createPlazaBumpTexture, createPlazaTexture } from '../systems/textures.js';
 
 /**
  * Builds:
@@ -19,7 +19,9 @@ export function buildPlazaAndAmphitheater(scene, batcher, colliders) {
   plazaGeo.rotateX(-Math.PI / 2);
   const plazaMat = new THREE.MeshStandardMaterial({
     map: plazaTex,
-    roughness: 0.88,
+    bumpMap: createPlazaBumpTexture(),
+    bumpScale: 0.055,
+    roughness: 0.86,
     metalness: 0.0,
   });
   const plazaMesh = new THREE.Mesh(plazaGeo, plazaMat);
@@ -315,6 +317,34 @@ export function buildPlazaAndAmphitheater(scene, batcher, colliders) {
     const tr = rOut + 1.6;
     amphitheaterTreePositions.push([Math.cos(a) * tr, topStepY + 0.15, Math.sin(a) * tr]);
   }
+  // Flower-filled timber planters between the amphitheater trees
+  const flowerCols = [0xd85f59, 0xe5b03f, 0xf0e4d0, 0xd97d8d, 0x8f9dd6];
+  for (let i = 0; i < 8; i++) {
+    const a = angleStart + ((i + 1) / 9) * arcTotal;
+    const tr = rOut + 1.6;
+    const px = Math.cos(a) * tr;
+    const pz = Math.sin(a) * tr;
+    batcher.addBox('detail', 1.75, 0.42, 1.5, { x: px, y: topStepY + 0.31, z: pz, ry: -a, color: 0x6b4a31 });
+    for (let k = 0; k < 3; k++) {
+      const ox = (k - 1) * 0.48;
+      const p = { x: px + ox * Math.cos(a) - 0.22 * Math.sin(a), z: pz + ox * Math.sin(a) + 0.22 * Math.cos(a) };
+      batcher.addBox('detail', 0.44, 0.32, 0.42, { x: p.x, y: topStepY + 0.66, z: p.z, ry: -a, color: 0x5f8a45 });
+      batcher.addBox('detail', 0.26, 0.18, 0.26, { x: p.x, y: topStepY + 0.88, z: p.z, ry: -a, color: flowerCols[(i + k) % flowerCols.length] });
+    }
+  }
+  // Fountain crown finial + bronze spouts around tier 1
+  batcher.addCylinder('verdigris', 0.16, 0.16, 0.26, 8, { x: 0, y: 4.98, z: 0, color: 0xd9b96f });
+  batcher.addCylinder('verdigris', 0.04, 0.07, 0.75, 6, { x: 0, y: 5.45, z: 0, color: PALETTE.VERDIGRIS_LIGHT });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.2;
+    batcher.addBox('verdigris', 0.42, 0.12, 0.12, {
+      x: Math.cos(a) * 2.08,
+      y: 1.86,
+      z: Math.sin(a) * 2.08,
+      ry: -a,
+      color: 0x57cfc2,
+    });
+  }
 
   // 4. 8 Curved Stone Benches along South & West plaza perimeter (r = 23.0m)
   for (let i = 0; i < 8; i++) {
@@ -335,6 +365,32 @@ export function buildPlazaAndAmphitheater(scene, batcher, colliders) {
       ry: -a,
       color: PALETTE.TRIM_WHITE,
     });
+    // Backrest + curved armrests (stone/iron garden bench silhouette)
+    batcher.addBox('stone', 0.14, 0.72, 2.7, {
+      x: Math.cos(a) * 23.42,
+      y: 0.9,
+      z: Math.sin(a) * 23.42,
+      ry: -a,
+      color: PALETTE.PLAZA_STONE,
+    });
+    for (const tSign of [-1, 1]) {
+      const tx = Math.cos(a) * 23.1 - Math.sin(a) * tSign * 1.3;
+      const tz = Math.sin(a) * 23.1 + Math.cos(a) * tSign * 1.3;
+      batcher.addBox('stone', 0.78, 0.14, 0.16, {
+        x: tx,
+        y: 0.78,
+        z: tz,
+        ry: -a,
+        color: PALETTE.TRIM_WHITE,
+      });
+      batcher.addBox('stone', 0.16, 0.62, 0.16, {
+        x: tx,
+        y: 0.44,
+        z: tz,
+        ry: -a,
+        color: PALETTE.PLAZA_STONE,
+      });
+    }
   }
 
   // 5. 8 Classical Plaza Lamp Positions around r = 25.2m

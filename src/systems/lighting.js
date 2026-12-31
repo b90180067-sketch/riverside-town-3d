@@ -109,23 +109,23 @@ const KEYFRAMES = [
   },
   {
     hour: 20.5,
-    azDeg: 298,
-    elDeg: 14,
-    sunColor: 0x6e88b8,
-    sunIntensity: 0.42,
-    hemiSky: 0x2b3c5e,
-    hemiGround: 0x242126,
-    hemiIntensity: 0.42,
-    skyTop: 0x0b1224,
-    skyMid: 0x162440,
-    skyHorizon: 0x283856,
-    fogColor: 0x1b263b,
-    fogDensity: 0.00195,
-    exposure: 0.88,
-    shade: [0.09, 0.13, 0.26],
-    sunTint: [0.34, 0.42, 0.62],
-    cloudColor: [0.18, 0.24, 0.36],
-    sunHalo: [0.32, 0.40, 0.58],
+    azDeg: 312,
+    elDeg: 32,
+    sunColor: 0xa8c1ee,
+    sunIntensity: 1.15,
+    hemiSky: 0x5f7fb8,
+    hemiGround: 0x343b4e,
+    hemiIntensity: 0.86,
+    skyTop: 0x0c1631,
+    skyMid: 0x1c3055,
+    skyHorizon: 0x354b70,
+    fogColor: 0x23334d,
+    fogDensity: 0.00165,
+    exposure: 1.0,
+    shade: [0.2, 0.27, 0.46],
+    sunTint: [0.56, 0.66, 0.9],
+    cloudColor: [0.31, 0.38, 0.55],
+    sunHalo: [0.42, 0.5, 0.72],
   },
 ];
 
@@ -206,23 +206,47 @@ export function createLightingSystem(scene, renderer, { dynamicMaterials, riverV
         // Anime exponential sky gradient + horizon mist (video-specs.md)
         vec3 c = mix(uTopColor, uMidColor, exp(-up * 2.8));
         c = mix(c, uHorizonColor, exp(-up * 5.2) * 0.92);
+        // Soft banded horizon haze painted in broad cel steps
+        c = mix(c, uHorizonColor * 0.94, smoothstep(0.16, 0.03, abs(d.y - 0.06)) * 0.22);
 
         // Soft sun glow halo & crisp sun disc (calibrated for ACESFilmic anti-blowout)
         c = mix(c, uSunHaloColor, pow(toward, 7.0) * 0.38 * uSunStrength);
+        c = mix(c, uSunHaloColor * 0.55, pow(toward, 28.0) * 0.3 * uSunStrength);
         c = mix(c, vec3(2.2, 2.0, 1.62), smoothstep(0.9993, 0.9996, toward) * uSunStrength);
+        // Cool full-moon disc & soft lunar halo during night hours
+        float moonDisc = smoothstep(0.9991, 0.99955, toward) * uNightFactor;
+        c = mix(c, vec3(1.2, 1.28, 1.5), moonDisc);
+        c += vec3(0.28, 0.36, 0.52) * pow(toward, 42.0) * uNightFactor * 0.42;
 
-        // 3-frequency FBM drifting cumulus clouds + thin high wispy streaks
+        // Star field on the night sky (twinkling, deterministic, zero textures)
+        if (uNightFactor > 0.02 && d.y > 0.02) {
+          float az = atan(d.z, d.x);
+          float el = asin(clamp(d.y, -1.0, 1.0));
+          vec2 starUv = vec2(az * 3.2, el * 6.2);
+          vec2 sCell = floor(starUv * 11.0);
+          vec2 sPos = fract(starUv * 11.0) - 0.5;
+          float sRand = hash1(sCell + 3.0);
+          float twinkle = 0.62 + 0.38 * sin(uTime * 1.8 + sRand * 43.0);
+          float star = step(0.972, sRand) * smoothstep(0.16, 0.015, length(sPos)) * twinkle;
+          c += vec3(0.82, 0.9, 1.0) * star * uNightFactor * smoothstep(0.02, 0.28, d.y) * 0.9;
+        }
+
+        // 3-frequency FBM drifting cumulus clouds with sunlit crests + lavender-grey undersides
         vec2 q = d.xz / (up + 0.25) * 2.2 + vec2(uTime * 0.010, uTime * 0.004);
-        float f = noise2(q) * 0.55 + noise2(q * 2.7) * 0.30 + noise2(q * 7.0) * 0.15;
-        float cumulus = smoothstep(0.55, 0.72, f) * smoothstep(0.02, 0.16, d.y);
+        float nLow = noise2(q) * 0.55 + noise2(q * 2.7) * 0.30 + noise2(q * 7.0) * 0.15;
+        float cumulus = smoothstep(0.53, 0.7, nLow) * smoothstep(0.015, 0.14, d.y);
+        float cloudBody = smoothstep(0.48, 0.74, nLow + (noise2(q * 4.6 + 3.1) - 0.5) * 0.22);
 
         vec2 qHigh = d.xz / (up + 0.40) * 3.8 + vec2(uTime * 0.006, -uTime * 0.002);
-        float wispy = smoothstep(0.64, 0.80, noise2(qHigh) * 0.65 + noise2(qHigh * 3.1) * 0.35)
-                    * smoothstep(0.18, 0.48, d.y) * 0.28;
+        float wispy = smoothstep(0.62, 0.80, noise2(qHigh) * 0.65 + noise2(qHigh * 3.1) * 0.35)
+                    * smoothstep(0.16, 0.46, d.y) * 0.26;
 
-        float cloudAlpha = clamp(cumulus + wispy, 0.0, 0.92) * (1.0 - uNightFactor * 0.55);
-        // Subtle sunlit warm rim on cloud edges facing the sun
-        vec3 cloudShaded = mix(uCloudColor * 0.88, uCloudColor * 1.04, 0.5 + 0.5 * pow(toward, 2.0));
+        float cloudAlpha = clamp(cumulus + wispy, 0.0, 0.94) * (1.0 - uNightFactor * 0.58);
+        // Sun-facing crest highlight + cool cel-shaded base
+        float crest = smoothstep(0.62, 0.84, nLow) * (0.45 + 0.55 * pow(toward, 1.6));
+        vec3 cloudBase = mix(uCloudColor * 0.78, uCloudColor * 0.96, cloudBody);
+        vec3 cloudShaded = mix(cloudBase, uCloudColor * 1.08 + uSunHaloColor * 0.06, crest);
+        cloudShaded += uSunHaloColor * pow(toward, 5.0) * 0.09;
         c = mix(c, cloudShaded, cloudAlpha);
 
         // Synchronize sky reveal with world wave uWave
@@ -247,7 +271,7 @@ export function createLightingSystem(scene, renderer, { dynamicMaterials, riverV
     [-34, 5.2, -95],   // North Stone Arch Bridge
   ];
   const nightLights = nightLightCoords.map(([lx, ly, lz]) => {
-    const pl = new THREE.PointLight(0xffcb78, 0, 52, 1.6);
+    const pl = new THREE.PointLight(0xffcb78, 0, 56, 1.55);
     pl.position.set(lx, ly, lz);
     pl.visible = false;
     scene.add(pl);
@@ -377,7 +401,7 @@ export function createLightingSystem(scene, renderer, { dynamicMaterials, riverV
 
     for (const pl of nightLights) {
       pl.visible = nightFactor > 0.08;
-      pl.intensity = nightFactor * 24.0;
+      pl.intensity = nightFactor * 36.0;
     }
 
     if (onClockUpdate) {

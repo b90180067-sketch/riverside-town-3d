@@ -15,6 +15,12 @@ import { createMaterialLibrary } from './systems/textures.js';
 import { createLightingSystem } from './systems/lighting.js';
 import { createColliderRegistry, createNavigationSystem } from './systems/navigation.js';
 import { createControlsSystem } from './systems/controls.js';
+import {
+  ROAD_HALF_WIDTH,
+  createRingRoadCurve,
+  getObbCorners,
+  obbOverlap,
+} from './systems/spatial.js';
 import { createRiverSystem } from './world/river.js';
 import { createTerrainSystem } from './world/terrain.js';
 import { createBridgesSystem } from './world/bridges.js';
@@ -27,6 +33,7 @@ import { buildFoliageAndProps } from './world/foliageAndProps.js';
 import { buildAnimeRocksAndDistantHills } from './world/animeRocksAndDistantHills.js';
 import { buildAnimeGrassAndEcosystem } from './world/animeGrassAndFlowers.js';
 import { buildAnimeParticles } from './world/animeParticles.js';
+import { buildAmbientDetails } from './world/ambientDetails.js';
 import { createHudSystem } from './ui/hud.js';
 
 function showFatalError(message) {
@@ -132,6 +139,8 @@ function init() {
       river: 0,
       plaza: 0,
       bridges: 0,
+      road: 0,
+      buildings: 0,
     },
   };
 
@@ -208,10 +217,21 @@ function init() {
   const bridgesSystem = createBridgesSystem(riverSystem);
   const { bridgeLampPositions } = bridgesSystem.buildBridges(batcher);
 
+  const roadCurve = createRingRoadCurve(bridgesSystem);
+
   const plazaSystem = buildPlazaAndAmphitheater(scene, batcher, colliders);
   const clockMarketSystem = buildClockTowerAndMarket(scene, batcher, colliders);
   const heroResult = buildHeroBuildings(batcher, colliders);
-  const townResult = buildTownBlocks(batcher, riverSystem, terrainSystem, bridgesSystem, colliders);
+  const townResult = buildTownBlocks(
+    batcher,
+    riverSystem,
+    terrainSystem,
+    bridgesSystem,
+    colliders,
+    roadCurve,
+    heroResult.footprints,
+    clockMarketSystem.footprints
+  );
 
   const gardenRoadsSystem = buildGardenAndRoads(
     scene,
@@ -219,7 +239,8 @@ function init() {
     bridgesSystem,
     terrainSystem,
     dynamicMaterials,
-    colliders
+    colliders,
+    roadCurve
   );
 
   const foliageSystem = buildFoliageAndProps(scene, {
@@ -231,6 +252,7 @@ function init() {
     bridgeLampPositions,
     placedFootprints: townResult.placedFootprints,
     dynamicMaterials,
+    roadCurve,
   });
 
   // --- Build Anime World 3D Upgrade Systems (#2.2, #2.3, #2.4) ---
@@ -260,6 +282,15 @@ function init() {
     lampPositions: foliageSystem.lampPositions,
   });
 
+  const ambientDetails = buildAmbientDetails(scene, {
+    batcher,
+    riverSystem,
+    terrainSystem,
+    bridgesSystem,
+    treeShadowAnchors: foliageSystem.treeShadowAnchors,
+    boulderPositions: rocksAndHillsSystem.boulderPositions,
+  });
+
   // Finalize static merged geometry buckets into low-draw-call Meshes
   const batchedGroup = batcher.build(materials, {
     stucco: { cast: true, receive: true },
@@ -272,6 +303,8 @@ function init() {
     windowDark: { cast: false, receive: true },
     windowLit: { cast: false, receive: true },
     asphalt: { cast: false, receive: true },
+    detail: { cast: false, receive: true },
+    lampGlow: { cast: false, receive: false },
   });
   scene.add(batchedGroup);
 
@@ -351,16 +384,98 @@ function init() {
     const riverViolations = gAudit.riverViolations + bAudit.riverViolations;
     const plazaViolations = gAudit.plazaViolations + bAudit.plazaViolations;
     const bridgeViolations = gAudit.bridgeViolations + bAudit.bridgeViolations;
+    const roadViolations = (gAudit.roadViolations || 0) + (bAudit.roadViolations || 0);
+    const buildingViolations = (gAudit.buildingViolations || 0) + (bAudit.buildingViolations || 0);
     return {
-      ok: riverViolations === 0 && plazaViolations === 0 && bridgeViolations === 0,
+      ok: riverViolations === 0 && plazaViolations === 0 && bridgeViolations === 0 && roadViolations === 0 && buildingViolations === 0,
       riverViolations,
       plazaViolations,
       bridgeViolations,
+      roadViolations,
+      buildingViolations,
       checkedGrassCount: gAudit.checkedGrassCount,
       checkedBoulderCount: bAudit.checkedBoulderCount,
     };
   }
   const initialExclusionAudit = checkExclusionZones();
+
+  function checkObjectPlacements() {
+    const groups = [];
+    heroResult.footprints.forEach((f) => groups.push(f));
+    clockMarketSystem.footprints.forEach((f) => groups.push(f));
+    townResult.placedFootprints.forEach((f, idx) => {
+      if (!f.isHill) groups.push({ ...f, group: `town-${idx}` });
+    });
+
+    let overlapCount = 0;
+    const overlapPairs = [];
+    for (let i = 0; i < groups.length; i++) {
+      for (let j = i + 1; j < groups.length; j++) {
+        const a = groups[i];
+        const b = groups[j];
+        if (a.group === b.group) continue;
+        if (obbOverlap(a, b, 0)) {
+          overlapCount += 1;
+          if (overlapPairs.length < 6) overlapPairs.push(`${a.group}×${b.group}`);
+        }
+      }
+    }
+
+    let roadConflicts = 0;
+    let riverConflicts = 0;
+    let bridgeConflicts = 0;
+    for (let i = 0; i < groups.length; i++) {
+      const f = groups[i];
+      const pts = getObbCorners(f.x, f.z, f.w, f.d, f.yaw || 0);
+      let roadHit = false;
+      let riverHit = false;
+      let bridgeHit = false;
+      for (let k = 0; k < pts.length; k++) {
+        const p = pts[k];
+        if (townResult.roadSampler.distance(p.x, p.z) < ROAD_HALF_WIDTH + 0.05) roadHit = true;
+        const rv = riverSystem.queryRiver(p.x, p.z);
+        if (rv.bankDist < -0.1) riverHit = true;
+        for (let bi = 0; bi < bridgesSystem.bridges.length; bi++) {
+          const b = bridgesSystem.bridges[bi];
+          const dx = p.x - b.cx;
+          const dz = p.z - b.cz;
+          const s = dx * b.dirX + dz * b.dirZ;
+          const lat = dx * b.latX + dz * b.latZ;
+          if (Math.abs(s) <= b.halfL + b.rampLen && Math.abs(lat) <= b.halfW + 0.1) bridgeHit = true;
+        }
+      }
+      if (roadHit) roadConflicts += 1;
+      if (riverHit) riverConflicts += 1;
+      if (bridgeHit) bridgeConflicts += 1;
+    }
+
+    return {
+      ok: overlapCount === 0 && roadConflicts === 0 && riverConflicts === 0 && bridgeConflicts === 0,
+      overlapCount,
+      overlapPairs,
+      roadConflicts,
+      riverConflicts,
+      bridgeConflicts,
+      checkedGroups: groups.length,
+      townGroundHouses: townResult.groundHouseCount,
+      townHillsideHouses: townResult.hillsideHouseCount,
+      roadSkewDeg: bridgesSystem.bridges
+        .filter((b) => b.id === 'north' || b.id === 'south')
+        .map((b) => {
+          let best = Infinity;
+          let bestT = 0;
+          for (let i = 0; i < 600; i++) {
+            const pt = roadCurve.getPointAt(i / 600);
+            const d = Math.hypot(pt.x - b.cx, pt.z - b.cz);
+            if (d < best) { best = d; bestT = i / 600; }
+          }
+          const tan = roadCurve.getTangentAt(bestT).normalize();
+          const dot = Math.min(1, Math.abs(tan.x * b.dirX + tan.z * b.dirZ));
+          return Math.round((Math.acos(dot) * 180 / Math.PI) * 100) / 100;
+        }),
+    };
+  }
+  const objectPlacementAudit = checkObjectPlacements();
 
   // Populate static telemetry counts
   stats.bridgeCount = bridgesSystem.bridges.length;
@@ -380,9 +495,16 @@ function init() {
   animeUpgradeStats.distantMountainLayerCount = rocksAndHillsSystem.distantMountainLayerCount;
   animeUpgradeStats.analyticParticleCount = particlesSystem.analyticParticleCount;
   animeUpgradeStats.softGlowEnabled = particlesSystem.softGlowEnabled;
+  animeUpgradeStats.reedClumpCount = ambientDetails.reedCount;
+  animeUpgradeStats.lilyPadCount = ambientDetails.lilyPadCount;
+  animeUpgradeStats.rowboatCount = ambientDetails.rowboatCount;
+  animeUpgradeStats.contactShadowCount = ambientDetails.contactShadowCount;
   animeUpgradeStats.maskViolations.river = initialExclusionAudit.riverViolations;
   animeUpgradeStats.maskViolations.plaza = initialExclusionAudit.plazaViolations;
   animeUpgradeStats.maskViolations.bridges = initialExclusionAudit.bridgeViolations;
+  animeUpgradeStats.maskViolations.road = initialExclusionAudit.roadViolations;
+  animeUpgradeStats.maskViolations.buildings = initialExclusionAudit.buildingViolations;
+  stats.objectPlacementAudit = objectPlacementAudit;
 
   function syncTelemetryFromRender() {
     const activeIdx = controlsSystem.getActiveLandmark();
@@ -498,6 +620,7 @@ function init() {
 
   window.__TRIGGER_WAVE__ = triggerWave;
   window.__CHECK_EXCLUSION_ZONES__ = checkExclusionZones;
+  window.__CHECK_OBJECT_PLACEMENT__ = checkObjectPlacements;
 
   // --- Resize & Mobile Quality Tier Sync (Zero Buffer Reallocation) ---
   window.addEventListener('resize', () => {

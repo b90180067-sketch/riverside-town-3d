@@ -22,8 +22,10 @@ export function createColliderRegistry() {
         z,
         hw: w / 2,
         hd: d / 2,
-        cos: Math.cos(-yaw),
-        sin: Math.sin(-yaw),
+        // Matches GeometryBatcher rotation: local +X -> (cos yaw, -sin yaw).
+        // The inverse world->local rotation uses (cos yaw, sin yaw) below.
+        cos: Math.cos(yaw),
+        sin: Math.sin(yaw),
       });
     },
   };

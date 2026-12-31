@@ -189,8 +189,9 @@ export const LANDMARK_PRESETS = [
     id: 'central-bridge',
     name: 'Cầu Trung Tâm & Tháp Đôi',
     orbit: {
-      position: [-32, 19, 20],
-      target: [-64, 5, -10],
+      // Southwest river approach: frames the truss, both gatehouses, Twin-Spire H6 & North Bridge
+      position: [-88, 27, 24],
+      target: [-64, 4, -10],
     },
     walk: {
       position: [-41, -1.5],
@@ -202,8 +203,9 @@ export const LANDMARK_PRESETS = [
     id: 'south-bridge-garden',
     name: 'Cầu Nam & Vườn Rau',
     orbit: {
-      position: [-50, 24, 114],
-      target: [-82, 3, 64],
+      // Southeast view over the allotment garden toward South Portal Bridge
+      position: [-18, 28, 126],
+      target: [-72, 2, 72],
     },
     walk: {
       position: [-68, 76],
@@ -215,8 +217,9 @@ export const LANDMARK_PRESETS = [
     id: 'north-bridge-valley',
     name: 'Cầu Đá Bắc & Thung Lũng',
     orbit: {
-      position: [-8, 26, -54],
-      target: [-34, 2, -105],
+      // Elevated east-bank framing of the three stone arches, river & valley
+      position: [-17, 27, -62],
+      target: [-39, 3, -97],
     },
     walk: {
       position: [-18, -90],

@@ -234,7 +234,7 @@ export function createBridgesSystem(riverSystem) {
       color: PALETTE.VERDIGRIS,
     });
 
-    // Small brass/verdigris pinnacle at peak
+    // Small brass/verdigris pinnacle at peak + gilded orb & fluttering pennant
     const wpTop = toWorld(b, sPos, baseY + towerH + 0.35 + roofH + 0.45, 0);
     batcher.addCylinder('verdigris', 0.06, 0.14, 1.1, 6, {
       x: wpTop.x,
@@ -242,6 +242,26 @@ export function createBridgesSystem(riverSystem) {
       z: wpTop.z,
       color: PALETTE.VERDIGRIS_LIGHT,
     });
+    const finialY = baseY + towerH + 0.35 + roofH + 1.1;
+    batcher.addCylinder('verdigris', 0.16, 0.16, 0.24, 8, {
+      x: wpTop.x,
+      y: finialY,
+      z: wpTop.z,
+      color: 0xd9b96f,
+    });
+    const flagPoleS = sPos;
+    addBridgeBox(batcher, b, 'detail', 0.075, 1.85, 0.075, flagPoleS, finialY + 1.0, 0, 0x4d4335);
+    const flagCol = b.id === 'south' ? 0xb9433a : 0x3f7f78;
+    addBridgeBox(batcher, b, 'detail', 0.065, 0.58, 1.05, flagPoleS, finialY + 1.55, 0.58, flagCol);
+    addBridgeBox(batcher, b, 'detail', 0.07, 0.12, 1.1, flagPoleS, finialY + 1.24, 0.60, 0xd9b96f);
+    // Hanging brass lanterns on the outer approach faces
+    for (const faceSign of [-1, 1]) {
+      for (const latSide of [-1, 1]) {
+        const ls = sPos + faceSign * (towerW / 2 + 0.17);
+        addBridgeBox(batcher, b, 'detail', 0.28, 0.08, 0.28, ls, baseY + 3.22, latSide * (totalW / 2 - 0.72), 0x3a3731);
+        addBridgeBox(batcher, b, 'lampGlow', 0.2, 0.3, 0.2, ls + faceSign * 0.09, baseY + 3.0, latSide * (totalW / 2 - 0.72), PALETTE.LAMP_GLOW);
+      }
+    }
   }
 
   function addStoneArchSpan(batcher, b, sStart, sEnd, width) {
@@ -395,6 +415,20 @@ export function createBridgesSystem(riverSystem) {
             ym + 0.55,
             side * (b.halfW - 0.18),
             PALETTE.BRIDGE_STONE,
+            slope
+          );
+          // Pale limestone coping cap on each parapet segment
+          addBridgeBox(
+            batcher,
+            b,
+            'detail',
+            segLen + 0.14,
+            0.13,
+            0.5,
+            sm,
+            ym + 1.11,
+            side * (b.halfW - 0.18),
+            PALETTE.PLAZA_STONE,
             slope
           );
         }

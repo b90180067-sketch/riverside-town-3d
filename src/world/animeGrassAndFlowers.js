@@ -15,6 +15,7 @@ import {
   dirtPathDistJS,
   hexToLinearVec3,
 } from '../systems/animeAir.js';
+import { ROAD_HALF_WIDTH, createRoadSampler } from '../systems/spatial.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -29,10 +30,14 @@ function mulberry32(seed) {
 
 /**
  * Builds the golden-angle single grass clump geometry (InstancedBufferGeometry):
- * - blades = 5, rows = 3 -> 5 triangles per blade = 25 triangles per clump
+ * - blades = 5, one tapered triangle per blade = 5 triangles per clump
  * - Golden angle: a = b * 2.399 + 0.4 rad, r = wide * sqrt((b + 0.35) / blades)
+ *
+ * Each blade owns exactly its three vertices (base L/R + tip); the vertex shader
+ * tapers width by (1-t) and bends the tip by t². This fixes the old cross-blade
+ * index bug and frees ~40k triangles for close-up architectural detail.
  */
-function createClumpBaseGeometry(blades = 5, rows = 3, wide = 0.28) {
+function createClumpBaseGeometry(blades = 5, wide = 0.28) {
   const pos = [];
   const root = [];
   const idx = [];
@@ -41,21 +46,16 @@ function createClumpBaseGeometry(blades = 5, rows = 3, wide = 0.28) {
     const a = b * 2.399 + 0.4;
     const r = wide * Math.sqrt((b + 0.35) / blades);
     const base = pos.length / 3;
+    const rx = Math.cos(a) * r;
+    const rz = Math.sin(a) * r;
 
-    for (let i = 0; i <= rows; i++) {
-      const sides = i === rows ? [0] : [-1, 1];
-      for (let sIdx = 0; sIdx < sides.length; sIdx++) {
-        pos.push(sides[sIdx], i / rows, 0);
-        root.push(Math.cos(a) * r, a, Math.sin(a) * r);
-      }
-    }
-
-    for (let i = 0; i < rows - 1; i++) {
-      const k = base + i * 2;
-      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-    }
-    const k = base + (rows - 1) * 2;
-    idx.push(k, k + 1, k + 2);
+    pos.push(-1, 0, 0);
+    root.push(rx, a, rz);
+    pos.push(1, 0, 0);
+    root.push(rx, a, rz);
+    pos.push(0, 1, 0);
+    root.push(rx, a, rz);
+    idx.push(base, base + 1, base + 2);
   }
 
   const g = new THREE.InstancedBufferGeometry();
@@ -74,13 +74,8 @@ export function createExclusionChecker({
   roadCurve,
   placedFootprints,
 }) {
-  // Pre-sample ring road spline into fast polyline samples
-  const roadSamples = [];
-  const ROAD_SAMPLES = 260;
-  for (let i = 0; i < ROAD_SAMPLES; i++) {
-    const pt = roadCurve.getPointAt(i / ROAD_SAMPLES);
-    roadSamples.push(pt.x, pt.z);
-  }
+  // Exact point-to-polyline road distance (no sample-midpoint gaps)
+  const roadSampler = createRoadSampler(roadCurve, 420);
 
   const amph = PLAZA_SPEC.amphitheater;
   const _rv = { dist: 0, halfWidth: 0, bankDist: 0 };
@@ -117,14 +112,7 @@ export function createExclusionChecker({
   }
 
   function minRoadDistSq(x, z) {
-    let best = Infinity;
-    for (let i = 0; i < roadSamples.length; i += 2) {
-      const dx = x - roadSamples[i];
-      const dz = z - roadSamples[i + 1];
-      const d2 = dx * dx + dz * dz;
-      if (d2 < best) best = d2;
-    }
-    return best;
+    return roadSampler.distanceSq(x, z);
   }
 
   function isExcluded(x, z, {
@@ -198,6 +186,8 @@ export function createExclusionChecker({
     let riverViolations = 0;
     let plazaViolations = 0;
     let bridgeViolations = 0;
+    let roadViolations = 0;
+    let buildingViolations = 0;
 
     for (let i = 0; i < points.length; i += 2) {
       const x = points[i];
@@ -206,8 +196,28 @@ export function createExclusionChecker({
       if (rv.bankDist < 0.0) riverViolations += 1;
       if (Math.hypot(x, z) < 25.5) plazaViolations += 1;
       if (bridgesSystem.queryBridges(x, z, _br).onBridge) bridgeViolations += 1;
+      if (roadSampler.distance(x, z) < ROAD_HALF_WIDTH) roadViolations += 1;
+
+      let inStructure = false;
+      for (let k = 0; k < placedFootprints.length; k++) {
+        const fp = placedFootprints[k];
+        if (Math.hypot(x - fp.x, z - fp.z) < fp.r) {
+          inStructure = true;
+          break;
+        }
+      }
+      if (!inStructure) {
+        for (let k = 0; k < heroExclusions.length; k++) {
+          const ex = heroExclusions[k];
+          if (Math.hypot(x - ex.x, z - ex.z) < ex.r * 0.72) {
+            inStructure = true;
+            break;
+          }
+        }
+      }
+      if (inStructure) buildingViolations += 1;
     }
-    return { riverViolations, plazaViolations, bridgeViolations };
+    return { riverViolations, plazaViolations, bridgeViolations, roadViolations, buildingViolations };
   }
 
   return {
@@ -329,7 +339,7 @@ export function buildAnimeGrassAndEcosystem(
   const spanSize = 350.0;
   const halfSpan = spanSize * 0.5;
   const cell = spanSize / side;
-  const MAX_DESKTOP_CLUMPS = 4250;
+  const MAX_DESKTOP_CLUMPS = 4000;
 
   let totalClumps = 0;
   // Deterministic stride permutation so truncation / mobile slicing stays spatially uniform!
@@ -386,7 +396,7 @@ export function buildAnimeGrassAndEcosystem(
     const fullCount = b.baseY.length;
     if (fullCount === 0) continue;
 
-    const geo = createClumpBaseGeometry(5, 3, 0.28);
+    const geo = createClumpBaseGeometry(5, 0.28);
     geo.setAttribute('iData', new THREE.InstancedBufferAttribute(new Float32Array(b.data), 4));
     geo.setAttribute('iBaseY', new THREE.InstancedBufferAttribute(new Float32Array(b.baseY), 1));
     geo.instanceCount = fullCount;

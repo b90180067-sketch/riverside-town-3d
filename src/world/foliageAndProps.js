@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANIME_PALETTE, PALETTE } from '../config/constants.js';
-import { GARDEN_SPEC } from '../config/layoutData.js';
 import { ANIME_UNIFORMS, COMMON, FRAG, hexToLinearVec3 } from '../systems/animeAir.js';
+import { createExclusionChecker } from './animeGrassAndFlowers.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -127,9 +127,16 @@ export function buildFoliageAndProps(
     bridgeLampPositions,
     placedFootprints,
     dynamicMaterials,
+    roadCurve,
   }
 ) {
   const rand = mulberry32(998877);
+  const exclusion = createExclusionChecker({
+    riverSystem,
+    bridgesSystem,
+    roadCurve,
+    placedFootprints,
+  });
   let instancedMeshCount = 0;
 
   const townClusterTrees = []; // { x, y, z, scale, rotY, isGolden, tintHex }
@@ -149,15 +156,14 @@ export function buildFoliageAndProps(
   const willowGreens = [ANIME_PALETTE.WILLOW_GREEN, ANIME_PALETTE.WILLOW_LIGHT, '#53733d'];
 
   function hitsTownStructure(x, z, pad = 2.6) {
-    if (Math.hypot(x, z) < 39.5) return true;
-    if (Math.abs(x - GARDEN_SPEC.centerX) < 19.8 && Math.abs(z - GARDEN_SPEC.centerZ) < 17.8) return true;
-    if (bridgesSystem.queryBridges(x, z).onBridge) return true;
-    if (x >= -35.5 && x <= -13.5 && z >= 9.0 && z <= 25.5) return true;
-    for (let i = 0; i < placedFootprints.length; i++) {
-      const f = placedFootprints[i];
-      if (Math.hypot(x - f.x, z - f.z) < f.r + pad) return true;
-    }
-    return false;
+    return exclusion.isExcluded(x, z, {
+      riverMargin: 3.3,
+      plazaRadius: 42.9,
+      roadMargin: 5.1,
+      dirtPathMargin: 3.0,
+      buildingPad: pad,
+      allowTownCore: true,
+    });
   }
 
   // 1. 9 Amphitheater back planter trees (2 golden accents framing the curved amphitheater!)
@@ -197,9 +203,15 @@ export function buildFoliageAndProps(
 
   for (let i = 0; i < curatedGoldenSpots.length; i++) {
     const [gx, gz, gScale] = curatedGoldenSpots[i];
-    const rv = riverSystem.queryRiver(gx, gz);
-    if (rv.bankDist < 3.2) continue;
-    if (bridgesSystem.queryBridges(gx, gz).onBridge) continue;
+    if (hitsTownStructure(gx, gz, 3.0)) continue;
+    let tooCloseToTree = false;
+    for (let j = 0; j < townClusterTrees.length; j++) {
+      if (Math.hypot(gx - townClusterTrees[j].x, gz - townClusterTrees[j].z) < 5.8) {
+        tooCloseToTree = true;
+        break;
+      }
+    }
+    if (tooCloseToTree) continue;
     const gy = Math.max(0.0, terrainSystem.getTerrainHeight(gx, gz));
     townClusterTrees.push({
       x: gx,
@@ -212,18 +224,18 @@ export function buildFoliageAndProps(
     });
   }
 
-  // 3. Remaining Town Avenue & Park 11-Cluster Trees (bring townClusterTrees up to 68 total!)
-  for (let i = 0; i < 240 && townClusterTrees.length < 68; i++) {
+  // 3. Remaining Town Avenue & Park 11-Cluster Trees (bring townClusterTrees up to 76 total!)
+  for (let i = 0; i < 460 && townClusterTrees.length < 76; i++) {
     const angle = rand() * Math.PI * 2;
-    const rad = 50 + rand() * 108;
+    const rad = 43 + rand() * 124;
     const tx = Math.cos(angle) * rad;
     const tz = Math.sin(angle) * rad;
-    const rv = riverSystem.queryRiver(tx, tz);
-    if (rv.bankDist < 4.8) continue;
-    if (hitsTownStructure(tx, tz, 3.2)) continue;
+    if (hitsTownStructure(tx, tz, 3.1)) continue;
     // Keep walk preset viewpoints clear
-    if (Math.hypot(tx - 14, tz - 102) < 7.5) continue;
-    if (Math.hypot(tx + 41, tz + 1.5) < 7.5) continue;
+    if (Math.hypot(tx - 14, tz - 102) < 8.0) continue;
+    if (Math.hypot(tx + 41, tz + 1.5) < 8.0) continue;
+    if (Math.hypot(tx + 68, tz - 76) < 8.0) continue;
+    if (Math.hypot(tx + 18, tz + 90) < 8.0) continue;
     // Avoid overlapping existing town cluster trees
     let tooClose = false;
     for (let j = 0; j < townClusterTrees.length; j++) {
@@ -249,27 +261,48 @@ export function buildFoliageAndProps(
     });
   }
 
-  // 4. ~74 Weeping Willows lining the S-curve riverbanks
-  for (let i = 0; i < 88; i++) {
-    const t = 0.04 + (i / 87) * 0.92;
+  // 4. Weeping Willows along the S-curve riverbanks (clear of buildings, road, quay promenade)
+  for (let i = 0; i < 96; i++) {
+    const t = 0.035 + (i / 95) * 0.93;
     const pt = riverSystem.curve.getPoint(t);
     const rv = riverSystem.queryRiver(pt.x, pt.z);
     const side = i % 2 === 0 ? 1 : -1;
     const isTownCore = pt.z > -105 && pt.z < 68;
     if (isTownCore && i % 3 === 1) continue;
 
-    const offset = rv.halfWidth + (isTownCore ? 2.8 : 4.2 + rand() * 4.5);
+    const offset = rv.halfWidth + (isTownCore ? 3.6 : 4.4 + rand() * 4.6);
     const wx = pt.x + rv.nx * side * offset;
     const wz = pt.z + rv.nz * side * offset;
     if (bridgesSystem.queryBridges(wx, wz).onBridge) continue;
-    if (Math.hypot(wx + 30, wz - 4) < 7.5 || Math.hypot(wx + 36.5, wz - 10) < 7.5) continue;
+    if (exclusion.isExcluded(wx, wz, {
+      riverMargin: 3.15,
+      plazaRadius: 44.5,
+      roadMargin: 5.6,
+      dirtPathMargin: 3.4,
+      buildingPad: 3.0,
+      allowTownCore: true,
+    })) continue;
+    // Avoid blocking viewpoints & walk approach lanes
+    if (Math.hypot(wx - 14, wz - 102) < 9) continue;
+    if (Math.hypot(wx + 41, wz + 1.5) < 8.5) continue;
+    if (Math.hypot(wx + 68, wz - 76) < 8.5) continue;
+    if (Math.hypot(wx + 18, wz + 90) < 8.5) continue;
 
-    const wy = Math.max(-0.4, terrainSystem.getTerrainHeight(wx, wz));
+    let tooClose = false;
+    for (let j = 0; j < willowTrees.length; j++) {
+      if (Math.hypot(wx - willowTrees[j].x, wz - willowTrees[j].z) < 8.0) {
+        tooClose = true;
+        break;
+      }
+    }
+    if (tooClose) continue;
+
+    const wy = Math.max(-0.35, terrainSystem.getTerrainHeight(wx, wz));
     willowTrees.push({
       x: wx,
       y: wy,
       z: wz,
-      scale: 0.85 + rand() * 0.48,
+      scale: 0.82 + rand() * 0.42,
       rotY: (i * 0.91) % (Math.PI * 2),
       color: willowGreens[Math.floor(rand() * willowGreens.length)],
     });
@@ -292,14 +325,13 @@ export function buildFoliageAndProps(
     });
   }
 
-  for (let i = 0; i < 460 && hillTrees.length < 298; i++) {
+  for (let i = 0; i < 680 && hillTrees.length < 298; i++) {
     const angle = rand() * Math.PI * 2;
     const rad = 166 + Math.pow(rand(), 0.85) * 242;
     const tx = Math.cos(angle) * rad;
     const tz = Math.sin(angle) * rad;
 
-    const rv = riverSystem.queryRiver(tx, tz);
-    if (rv.bankDist < 8.0) continue;
+    if (hitsTownStructure(tx, tz, 4.4)) continue;
 
     const ty = terrainSystem.getTerrainHeight(tx, tz);
     if (ty < 0.5) continue;
@@ -383,8 +415,8 @@ export function buildFoliageAndProps(
   instancedMeshCount += 1;
 
   // All 11-cluster leaves across all town trees combined into 1 single InstancedMesh!
-  // 16 lush multi-petal leaf cards/cluster * 11 clusters = 176 cards/tree (~23,936 tris, 1 draw call)
-  const LEAVES_PER_CLUSTER = 16;
+  // 10 lush multi-petal leaf cards/cluster * 11 clusters = 110 cards/tree (1 draw call)
+  const LEAVES_PER_CLUSTER = 10;
   const totalLeaves = townClusterTrees.length * CLUSTERS.length * LEAVES_PER_CLUSTER;
   const leafGeo = new THREE.PlaneGeometry(1.18, 1.32);
 
@@ -604,7 +636,23 @@ export function buildFoliageAndProps(
   hTrunkInst.castShadow = false;
   hTrunkInst.receiveShadow = false;
 
-  const hCrownGeo = new THREE.IcosahedronGeometry(2.3, 1);
+  // Distant LOD canopy: 20 triangles per tree with smooth radial normals
+  // (saves ~18k triangles across the 298 hillside trees while keeping round shading)
+  const hCrownGeo = new THREE.IcosahedronGeometry(2.3, 0);
+  {
+    const hPos = hCrownGeo.attributes.position;
+    const hNormals = new Float32Array(hPos.count * 3);
+    for (let i = 0; i < hPos.count; i++) {
+      const nx = hPos.getX(i);
+      const ny = hPos.getY(i);
+      const nz = hPos.getZ(i);
+      const len = Math.hypot(nx, ny, nz) || 1;
+      hNormals[i * 3] = nx / len;
+      hNormals[i * 3 + 1] = ny / len;
+      hNormals[i * 3 + 2] = nz / len;
+    }
+    hCrownGeo.setAttribute('normal', new THREE.BufferAttribute(hNormals, 3));
+  }
   const hCrownTints = new Float32Array(hillTrees.length * 3);
   const hCrownMat = new THREE.ShaderMaterial({
     uniforms: ANIME_UNIFORMS,
@@ -671,6 +719,25 @@ export function buildFoliageAndProps(
   // INSTANCED MESH 7 & 8: CLASSICAL STREET LAMPS
   // =========================================================================
   const lampPositions = [...plazaLampPositions, ...bridgeLampPositions];
+  function addLampIfClear(lx, lz, y = 0.08) {
+    if (exclusion.isExcluded(lx, lz, {
+      riverMargin: 1.25,
+      plazaRadius: 25.9,
+      roadMargin: 4.65,
+      dirtPathMargin: 2.6,
+      buildingPad: 0.9,
+      allowTownCore: true,
+    })) return;
+    // Avoid double-posting on top of another lamp or tree trunk
+    for (let k = 0; k < lampPositions.length; k++) {
+      if (Math.hypot(lx - lampPositions[k][0], lz - lampPositions[k][2]) < 2.4) return;
+    }
+    for (let k = 0; k < willowTrees.length; k++) {
+      if (Math.hypot(lx - willowTrees[k].x, lz - willowTrees[k].z) < 2.2) return;
+    }
+    lampPositions.push([lx, y, lz]);
+  }
+
   const promenadeTs = [0.28, 0.34, 0.42, 0.49, 0.57, 0.64];
   for (const t of promenadeTs) {
     const pt = riverSystem.curve.getPoint(t);
@@ -679,19 +746,26 @@ export function buildFoliageAndProps(
       const lx = pt.x + rv.nx * side * (rv.halfWidth + 2.1);
       const lz = pt.z + rv.nz * side * (rv.halfWidth + 2.1);
       if (bridgesSystem.queryBridges(lx, lz).onBridge) continue;
-      lampPositions.push([lx, 0.08, lz]);
+      addLampIfClear(lx, lz, 0.08);
     }
   }
-  lampPositions.push(
-    [-12.5, 0.05, 48.0],
-    [-3.5, 0.05, 48.0],
-    [-8.0, 0.05, 65.5],
-    [16.0, 0.05, 31.0],
-    [-15.0, 0.05, 29.0],
-    [-38.0, 0.05, 0.5],
-    [29.0, 0.05, 16.0],
-    [-40.0, 0.05, 84.0]
-  );
+  const fixedStreetLamps = [
+    [-12.5, 48.0],
+    [-3.5, 48.0],
+    [-8.0, 65.5],
+    [16.0, 31.0],
+    [-15.0, 29.0],
+    [-38.0, 0.5],
+    [29.0, 16.0],
+    [-40.0, 84.0],
+    [-17.0, 96.0],
+    [33.0, 56.0],
+    [48.0, -42.0],
+    [-66.0, -30.0],
+  ];
+  for (let i = 0; i < fixedStreetLamps.length; i++) {
+    addLampIfClear(fixedStreetLamps[i][0], fixedStreetLamps[i][1], 0.05);
+  }
 
   const poleGeo = new THREE.CylinderGeometry(0.06, 0.12, 4.0, 6, 1, true);
   const poleMat = new THREE.MeshStandardMaterial({ color: PALETTE.LAMP_DARK, roughness: 0.5, metalness: 0.45 });
@@ -732,7 +806,7 @@ export function buildFoliageAndProps(
     if (i < 16) {
       pedStates.push({
         kind: 'plazaRing',
-        radius: 8.5 + (i % 4) * 3.8 + rand() * 1.4,
+        radius: 8.5 + (i % 4) * 2.9 + rand() * 1.0,
         angle0: (i / 16) * Math.PI * 2,
         speed: (i % 2 === 0 ? 1 : -1) * (0.055 + rand() * 0.045),
         phase: rand() * Math.PI * 2,
@@ -742,10 +816,10 @@ export function buildFoliageAndProps(
       const idx = i - 16;
       pedStates.push({
         kind: 'line',
-        x0: -32.5,
-        z0: 18.6 + (idx % 3 - 1) * 0.9,
-        x1: -15.5,
-        z1: 17.6 + (idx % 3 - 1) * 0.9,
+        x0: -31.8,
+        z0: 18.55 + (idx % 3 - 1) * 0.55,
+        x1: -15.2,
+        z1: 17.75 + (idx % 3 - 1) * 0.55,
         t0: rand(),
         dir: idx % 2 === 0 ? 1 : -1,
         speed: 0.06 + rand() * 0.04,
@@ -756,13 +830,16 @@ export function buildFoliageAndProps(
       const idx = i - 26;
       const b = bridgesSystem.bridges[1];
       const sSpan = (b.halfL - 1.0) * 2;
+      // Central bridge sidewalks are centred at ±(halfW - 0.6); keep pedestrians
+      // on the raised sidewalk instead of walking in the car lane.
+      const side = idx % 2 === 0 ? 1 : -1;
       pedStates.push({
         kind: 'bridge',
         bridge: b,
         sMin: -b.halfL + 1.0,
         sSpan,
         u0: (idx + 0.5) / 8,
-        lat: (idx % 2 === 0 ? 1 : -1) * (1.2 + rand() * 1.2),
+        lat: side * (b.halfW - 0.62) + (rand() - 0.5) * 0.28,
         dir: idx % 2 === 0 ? 1 : -1,
         speed: (1.15 + rand() * 0.45) / sSpan,
         phase: rand() * Math.PI * 2,
@@ -860,6 +937,11 @@ export function buildFoliageAndProps(
     goldenTreeCount: goldenTreePositions.length,
     clusterTreePositions,
     goldenTreePositions,
+    willowPositions: willowTrees.map((w) => ({ x: w.x, y: w.y, z: w.z, r: 2.1 * w.scale })),
+    treeShadowAnchors: [
+      ...townClusterTrees.map((t) => ({ x: t.x, y: t.y, z: t.z, r: 2.4 * t.scale })),
+      ...willowTrees.map((w) => ({ x: w.x, y: w.y, z: w.z, r: 2.2 * w.scale })),
+    ],
     lampPositions,
     instancedMeshCount,
     update: updatePedestrians,
