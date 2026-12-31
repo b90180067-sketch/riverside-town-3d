@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PALETTE, WATER_LEVEL } from '../config/constants.js';
 import { RIVER_CONTROL_POINTS, getRiverHalfWidth } from '../config/layoutData.js';
+import { ANIME_UNIFORMS } from '../systems/animeAir.js';
 
 /**
  * Builds the S-curve river spline, fast spatial query helper,
@@ -192,6 +193,10 @@ export function createRiverSystem() {
 
     const waterUniforms = {
       uTime: { value: 0 },
+      uWave: ANIME_UNIFORMS.uWave,
+      uWaveMax: ANIME_UNIFORMS.uWaveMax,
+      uWaveOrigin: ANIME_UNIFORMS.uWaveOrigin,
+      uWaveGlowColor: ANIME_UNIFORMS.uWaveGlowColor,
       uSunDir: { value: new THREE.Vector3(-0.85, 0.42, 0.25).normalize() },
       uSunColor: { value: new THREE.Color(0xffe1b0) },
       uSkyColor: { value: new THREE.Color(0x95bddc) },
@@ -221,6 +226,10 @@ export function createRiverSystem() {
       `,
       fragmentShader: /* glsl */ `
         uniform float uTime;
+        uniform float uWave;
+        uniform float uWaveMax;
+        uniform vec3 uWaveOrigin;
+        uniform vec3 uWaveGlowColor;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
         uniform vec3 uSkyColor;
@@ -234,6 +243,9 @@ export function createRiverSystem() {
         varying vec3 vWorldPos;
 
         void main() {
+          float dWave = length(vWorldPos.xz - uWaveOrigin.xz);
+          if (uWave < uWaveMax - 0.5 && dWave > uWave) discard;
+
           // Animated dual-layer water ripples
           float w1 = sin(vUv.y * 14.0 - uTime * 1.9 + sin(vUv.x * 8.0) * 1.4);
           float w2 = cos(vUv.y * 23.0 - uTime * 2.4 - vUv.x * 13.0);
@@ -272,7 +284,12 @@ export function createRiverSystem() {
           float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
           color = mix(color, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
+          float waveEdge = smoothstep(4.5, 0.0, uWave - dWave) * step(uWave, uWaveMax - 0.5);
+          color += uWaveGlowColor * waveEdge;
+
           gl_FragColor = vec4(color, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
     });
