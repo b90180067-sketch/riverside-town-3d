@@ -19,14 +19,18 @@ export function createHudSystem({
   bridgesSystem,
   roadCurve,
   onSyncStats,
+  onTriggerWave,
+  frozenTime = null,
 }) {
   const hudRoot = document.getElementById('hud-root');
   const btnShowHud = document.getElementById('btn-show-hud');
   const btnToggleHud = document.getElementById('btn-toggle-hud');
   const btnOrbit = document.getElementById('btn-mode-orbit');
   const btnWalk = document.getElementById('btn-mode-walk');
+  const btnTriggerWave = document.getElementById('btn-trigger-wave');
   const btnPointerLock = document.getElementById('btn-pointer-lock');
   const fpsBadge = document.getElementById('fps-badge');
+  const frozenBadge = document.getElementById('frozen-badge');
   const timeSlider = document.getElementById('time-slider');
   const timeDisplay = document.getElementById('time-display');
   const landmarksBar = document.getElementById('landmarks-bar');
@@ -35,6 +39,11 @@ export function createHudSystem({
   const coordReadout = document.getElementById('coord-readout');
   const minimapCanvas = document.getElementById('minimap-canvas');
   const lightChipBtns = Array.from(document.querySelectorAll('[data-light]'));
+
+  if (frozenBadge && frozenTime !== null) {
+    frozenBadge.textContent = `t=${frozenTime}s`;
+    frozenBadge.classList.remove('hidden');
+  }
 
   let hudVisible = true;
   const landmarkButtons = [];
@@ -68,8 +77,8 @@ export function createHudSystem({
     btnPointerLock.classList.toggle('hidden', !isWalk);
     walkPad.classList.toggle('hidden', !isWalk);
     controlsHint.innerHTML = isWalk
-      ? '<div><kbd>WASD</kbd> Đi bộ · <kbd>Shift</kbd> Chạy · <kbd>Kéo chuột</kbd> Nhìn quanh</div><div><kbd>1</kbd>–<kbd>6</kbd> Điểm dừng · <kbd>V</kbd> Bay lại · <kbd>H</kbd> Ẩn HUD</div>'
-      : '<div><kbd>Chuột trái</kbd> Xoay · <kbd>Cuộn</kbd> Thu phóng · <kbd>Chuột phải</kbd> Lia</div><div><kbd>1</kbd>–<kbd>6</kbd> Điểm dừng · <kbd>V</kbd> Đi bộ · <kbd>H</kbd> Ẩn HUD</div>';
+      ? '<div><kbd>WASD</kbd> Đi bộ · <kbd>Shift</kbd> Chạy · <kbd>Kéo chuột</kbd> Nhìn quanh</div><div><kbd>1</kbd>–<kbd>6</kbd> Điểm dừng · <kbd>V</kbd> Bay lại · <kbd>G</kbd> Sóng mọc · <kbd>H</kbd> Ẩn HUD</div>'
+      : '<div><kbd>Chuột trái</kbd> Xoay · <kbd>Cuộn</kbd> Thu phóng · <kbd>Chuột phải</kbd> Lia</div><div><kbd>1</kbd>–<kbd>6</kbd> Điểm dừng · <kbd>V</kbd> Đi bộ · <kbd>G</kbd> Sóng mọc · <kbd>H</kbd> Ẩn HUD</div>';
   }
 
   function syncTime(hour) {
@@ -99,6 +108,12 @@ export function createHudSystem({
     syncMode('walk');
     if (onSyncStats) onSyncStats();
   });
+
+  if (btnTriggerWave) {
+    btnTriggerWave.addEventListener('click', () => {
+      if (onTriggerWave) onTriggerWave();
+    });
+  }
 
   btnPointerLock.addEventListener('click', () => {
     controls.requestSafePointerLock();
@@ -159,6 +174,8 @@ export function createHudSystem({
       controls.setMode(next);
       syncMode(next);
       if (onSyncStats) onSyncStats();
+    } else if (e.code === 'KeyG') {
+      if (onTriggerWave) onTriggerWave();
     } else if (e.code === 'KeyH') {
       setHudVisible(!hudVisible);
     }

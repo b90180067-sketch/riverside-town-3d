@@ -4,6 +4,7 @@ import {
   LIGHTING_PRESETS,
   hourToLightingPreset,
 } from '../config/constants.js';
+import { ANIME_UNIFORMS, COMMON } from './animeAir.js';
 
 const KEYFRAMES = [
   {
@@ -19,8 +20,12 @@ const KEYFRAMES = [
     skyMid: 0x7fa2c6,
     skyHorizon: 0xf0bd93,
     fogColor: 0xd1bba8,
-    fogDensity: 0.0017,
+    fogDensity: 0.0016,
     exposure: 0.96,
+    shade: [0.22, 0.27, 0.48],
+    sunTint: [1.14, 0.92, 0.78],
+    cloudColor: [0.96, 0.86, 0.78],
+    sunHalo: [1.02, 0.88, 0.72],
   },
   {
     hour: 8.5,
@@ -31,12 +36,16 @@ const KEYFRAMES = [
     hemiSky: 0x9ec8ea,
     hemiGround: 0x7f7563,
     hemiIntensity: 0.92,
-    skyTop: 0x4f8ec7,
-    skyMid: 0x89bce5,
-    skyHorizon: 0xd8e7f2,
-    fogColor: 0xd8e7f2,
-    fogDensity: 0.00125,
-    exposure: 1.03,
+    skyTop: 0x2665b8,
+    skyMid: 0x5ea5e0,
+    skyHorizon: 0xd4e8f4,
+    fogColor: 0xd4e6f2,
+    fogDensity: 0.0012,
+    exposure: 1.02,
+    shade: [0.22, 0.34, 0.58],
+    sunTint: [1.12, 1.08, 0.96],
+    cloudColor: [0.95, 0.97, 1.00],
+    sunHalo: [1.02, 0.99, 0.88],
   },
   {
     hour: 13.0,
@@ -47,28 +56,36 @@ const KEYFRAMES = [
     hemiSky: 0xaad0ee,
     hemiGround: 0x8b7e6b,
     hemiIntensity: 1.0,
-    skyTop: 0x4688c7,
-    skyMid: 0x86bce6,
-    skyHorizon: 0xdbe8f2,
-    fogColor: 0xdce5ec,
-    fogDensity: 0.00115,
-    exposure: 1.05,
+    skyTop: 0x2060b8,
+    skyMid: 0x58a4e2,
+    skyHorizon: 0xd6e8f4,
+    fogColor: 0xd8e4ee,
+    fogDensity: 0.00112,
+    exposure: 1.03,
+    shade: [0.22, 0.34, 0.56],
+    sunTint: [1.14, 1.08, 0.94],
+    cloudColor: [0.96, 0.97, 1.00],
+    sunHalo: [1.02, 0.99, 0.88],
   },
   {
     hour: 16.4,
     azDeg: 258,
     elDeg: 24,
     sunColor: 0xffe1b0,
-    sunIntensity: 2.6,
+    sunIntensity: 2.55,
     hemiSky: 0xb9d6ec,
     hemiGround: 0x8d7c68,
     hemiIntensity: 0.95,
-    skyTop: 0x5c8fbe,
-    skyMid: 0x94bddb,
-    skyHorizon: 0xdce4ec,
+    skyTop: 0x2c6eb8,
+    skyMid: 0x6ea8dc,
+    skyHorizon: 0xd9e4ec,
     fogColor: 0xd9d7ce,
-    fogDensity: 0.00145,
-    exposure: 1.05,
+    fogDensity: 0.00142,
+    exposure: 1.02,
+    shade: [0.24, 0.33, 0.54],
+    sunTint: [1.16, 1.06, 0.88],
+    cloudColor: [0.97, 0.95, 0.93],
+    sunHalo: [1.02, 0.97, 0.84],
   },
   {
     hour: 19.3,
@@ -79,12 +96,16 @@ const KEYFRAMES = [
     hemiSky: 0x6f759c,
     hemiGround: 0x5c473e,
     hemiIntensity: 0.62,
-    skyTop: 0x2c365c,
-    skyMid: 0x76617e,
-    skyHorizon: 0xf29b6b,
+    skyTop: 0x242e56,
+    skyMid: 0x6c5678,
+    skyHorizon: 0xef9464,
     fogColor: 0xb88b7b,
-    fogDensity: 0.0018,
+    fogDensity: 0.00175,
     exposure: 0.95,
+    shade: [0.22, 0.21, 0.42],
+    sunTint: [1.22, 0.72, 0.52],
+    cloudColor: [0.96, 0.72, 0.58],
+    sunHalo: [1.04, 0.68, 0.45],
   },
   {
     hour: 20.5,
@@ -95,12 +116,16 @@ const KEYFRAMES = [
     hemiSky: 0x2b3c5e,
     hemiGround: 0x242126,
     hemiIntensity: 0.42,
-    skyTop: 0x0e1629,
-    skyMid: 0x1a2844,
-    skyHorizon: 0x2c3c5a,
+    skyTop: 0x0b1224,
+    skyMid: 0x162440,
+    skyHorizon: 0x283856,
     fogColor: 0x1b263b,
-    fogDensity: 0.002,
+    fogDensity: 0.00195,
     exposure: 0.88,
+    shade: [0.09, 0.13, 0.26],
+    sunTint: [0.34, 0.42, 0.62],
+    cloudColor: [0.18, 0.24, 0.36],
+    sunHalo: [0.32, 0.40, 0.58],
   },
 ];
 
@@ -135,51 +160,78 @@ export function createLightingSystem(scene, renderer, { dynamicMaterials, riverV
   const fog = new THREE.FogExp2(0xd9d7ce, 0.00145);
   scene.fog = fog;
 
-  // Procedural Atmospheric Sky Dome with Sun Disc Halo
+  // Procedural Anime Atmospheric Sky Dome with Exponential Gradient, Horizon Mist,
+  // Sun Halo/Disc & 3-Frequency Drifting FBM Cumulus Clouds (SPEC Section 12.1)
   const skyUniforms = {
-    uTopColor: { value: new THREE.Color(0x5c8fbe) },
-    uMidColor: { value: new THREE.Color(0x94bddb) },
-    uHorizonColor: { value: new THREE.Color(0xdce4ec) },
-    uSunDir: { value: new THREE.Vector3(-0.9, 0.4, 0.2).normalize() },
-    uSunColor: { value: new THREE.Color(0xffe1b0) },
+    uTime: ANIME_UNIFORMS.uTime,
+    uWave: ANIME_UNIFORMS.uWave,
+    uWaveMax: ANIME_UNIFORMS.uWaveMax,
+    uSun: ANIME_UNIFORMS.uSun,
+    uNightFactor: ANIME_UNIFORMS.uNightFactor,
+    uTopColor: { value: new THREE.Color(0x2c6eb8) },
+    uMidColor: { value: new THREE.Color(0x6ea8dc) },
+    uHorizonColor: { value: new THREE.Color(0xd9e4ec) },
+    uSunHaloColor: { value: new THREE.Color(1.02, 0.97, 0.84) },
+    uCloudColor: { value: new THREE.Color(0.97, 0.95, 0.93) },
     uSunStrength: { value: 1.0 },
   };
 
-  const skyGeo = new THREE.SphereGeometry(760, 24, 16);
+  const skyGeo = new THREE.SphereGeometry(960, 32, 20);
   const skyMat = new THREE.ShaderMaterial({
     uniforms: skyUniforms,
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
     vertexShader: /* glsl */ `
-      varying vec3 vWorldDir;
+      varying vec3 vDir;
       void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldDir = normalize(position);
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        vDir = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
-    fragmentShader: /* glsl */ `
+    fragmentShader: COMMON + /* glsl */ `
       uniform vec3 uTopColor;
       uniform vec3 uMidColor;
       uniform vec3 uHorizonColor;
-      uniform vec3 uSunDir;
-      uniform vec3 uSunColor;
+      uniform vec3 uSunHaloColor;
+      uniform vec3 uCloudColor;
       uniform float uSunStrength;
-      varying vec3 vWorldDir;
+      varying vec3 vDir;
 
       void main() {
-        vec3 dir = normalize(vWorldDir);
-        float h = clamp(dir.y, 0.0, 1.0);
-        vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.28, h));
-        col = mix(col, uTopColor, smoothstep(0.22, 0.88, h));
+        vec3 d = normalize(vDir);
+        float up = max(d.y, 0.0);
+        float toward = max(dot(d, normalize(uSun)), 0.0);
 
-        float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
-        float halo = pow(sunAmt, 14.0) * 0.35 * uSunStrength;
-        float disc = smoothstep(0.9975, 0.9992, sunAmt) * 0.95 * uSunStrength;
-        col += uSunColor * (halo + disc);
+        // Anime exponential sky gradient + horizon mist (video-specs.md)
+        vec3 c = mix(uTopColor, uMidColor, exp(-up * 2.8));
+        c = mix(c, uHorizonColor, exp(-up * 5.2) * 0.92);
 
-        gl_FragColor = vec4(col, 1.0);
+        // Soft sun glow halo & crisp sun disc (calibrated for ACESFilmic anti-blowout)
+        c = mix(c, uSunHaloColor, pow(toward, 7.0) * 0.38 * uSunStrength);
+        c = mix(c, vec3(2.2, 2.0, 1.62), smoothstep(0.9993, 0.9996, toward) * uSunStrength);
+
+        // 3-frequency FBM drifting cumulus clouds + thin high wispy streaks
+        vec2 q = d.xz / (up + 0.25) * 2.2 + vec2(uTime * 0.010, uTime * 0.004);
+        float f = noise2(q) * 0.55 + noise2(q * 2.7) * 0.30 + noise2(q * 7.0) * 0.15;
+        float cumulus = smoothstep(0.55, 0.72, f) * smoothstep(0.02, 0.16, d.y);
+
+        vec2 qHigh = d.xz / (up + 0.40) * 3.8 + vec2(uTime * 0.006, -uTime * 0.002);
+        float wispy = smoothstep(0.64, 0.80, noise2(qHigh) * 0.65 + noise2(qHigh * 3.1) * 0.35)
+                    * smoothstep(0.18, 0.48, d.y) * 0.28;
+
+        float cloudAlpha = clamp(cumulus + wispy, 0.0, 0.92) * (1.0 - uNightFactor * 0.55);
+        // Subtle sunlit warm rim on cloud edges facing the sun
+        vec3 cloudShaded = mix(uCloudColor * 0.88, uCloudColor * 1.04, 0.5 + 0.5 * pow(toward, 2.0));
+        c = mix(c, cloudShaded, cloudAlpha);
+
+        // Synchronize sky reveal with world wave uWave
+        float waveSky = smoothstep(30.0, 260.0, uWave);
+        c = mix(vec3(0.012), c, waveSky);
+
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
@@ -269,12 +321,35 @@ export function createLightingSystem(scene, renderer, { dynamicMaterials, riverV
     lerpColor(k0.skyTop, k1.skyTop, t, skyUniforms.uTopColor.value);
     lerpColor(k0.skyMid, k1.skyMid, t, skyUniforms.uMidColor.value);
     lerpColor(k0.skyHorizon, k1.skyHorizon, t, skyUniforms.uHorizonColor.value);
-    skyUniforms.uSunDir.value.copy(sunDir);
-    skyUniforms.uSunColor.value.copy(sunLight.color);
-    skyUniforms.uSunStrength.value = currentHour >= 19.9 ? 0.15 : 1.0;
+    skyUniforms.uSunStrength.value = currentHour >= 19.9 ? 0.15 : (currentHour >= 18.8 ? 0.85 : 1.0);
+
+    // Sync shared ANIME_UNIFORMS for all cel-shaded world systems (SPEC 12.1)
+    ANIME_UNIFORMS.uSun.value.copy(sunDir);
+    ANIME_UNIFORMS.uShade.value.setRGB(
+      lerp(k0.shade[0], k1.shade[0], t),
+      lerp(k0.shade[1], k1.shade[1], t),
+      lerp(k0.shade[2], k1.shade[2], t)
+    );
+    ANIME_UNIFORMS.uSunTint.value.setRGB(
+      lerp(k0.sunTint[0], k1.sunTint[0], t),
+      lerp(k0.sunTint[1], k1.sunTint[1], t),
+      lerp(k0.sunTint[2], k1.sunTint[2], t)
+    );
+    skyUniforms.uCloudColor.value.setRGB(
+      lerp(k0.cloudColor[0], k1.cloudColor[0], t),
+      lerp(k0.cloudColor[1], k1.cloudColor[1], t),
+      lerp(k0.cloudColor[2], k1.cloudColor[2], t)
+    );
+    skyUniforms.uSunHaloColor.value.setRGB(
+      lerp(k0.sunHalo[0], k1.sunHalo[0], t),
+      lerp(k0.sunHalo[1], k1.sunHalo[1], t),
+      lerp(k0.sunHalo[2], k1.sunHalo[2], t)
+    );
 
     lerpColor(k0.fogColor, k1.fogColor, t, fog.color);
     fog.density = lerp(k0.fogDensity, k1.fogDensity, t);
+    ANIME_UNIFORMS.uFogColor.value.copy(fog.color);
+    ANIME_UNIFORMS.uFogDensity.value = fog.density;
     renderer.toneMappingExposure = lerp(k0.exposure, k1.exposure, t);
 
     // Sync river water shader with sun, sky, and fog
@@ -293,6 +368,7 @@ export function createLightingSystem(scene, renderer, { dynamicMaterials, riverV
     } else if (currentHour <= 6.8) {
       nightFactor = Math.min(1, (6.8 - currentHour) / 0.8);
     }
+    ANIME_UNIFORMS.uNightFactor.value = nightFactor;
 
     dynamicMaterials.lampGlowMat.emissiveIntensity = 0.12 + nightFactor * 2.4;
     dynamicMaterials.windowLitMat.emissiveIntensity = nightFactor * 1.45;

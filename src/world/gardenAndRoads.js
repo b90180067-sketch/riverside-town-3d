@@ -199,8 +199,10 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
   const carsState = [];
   for (let i = 0; i < carCount; i++) {
     const laneSign = i % 2 === 0 ? 1 : -1; // right/left lanes driving opposite directions
+    const t0 = (i / carCount + 0.03) % 1.0;
     carsState.push({
-      t: (i / carCount + 0.03) % 1.0,
+      t0,
+      t: t0,
       speed: (7.4 + (i % 4) * 1.1) / roadTotalLen, // 7.4..10.7 m/s converted to normalized curve speed
       dir: laneSign,
       laneOffset: laneSign * 1.55,
@@ -278,10 +280,15 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
     return Math.max(0.0, terrainSystem.getTerrainHeight(x, z)) + 0.06;
   }
 
-  function updateCars(dt) {
+  function updateCars(dt, elapsed = null) {
     for (let i = 0; i < carCount; i++) {
       const c = carsState[i];
-      c.t = (c.t + dt * c.speed * c.dir + 1.0) % 1.0;
+      if (elapsed !== null) {
+        const raw = c.t0 + elapsed * c.speed * c.dir;
+        c.t = ((raw % 1.0) + 1.0) % 1.0;
+      } else {
+        c.t = (c.t + dt * c.speed * c.dir + 1.0) % 1.0;
+      }
 
       roadCurve.getPointAt(c.t, _pt);
       // Zero-allocation curve tangent (avoids Curve.getTangentAt internal Vector3 allocations)

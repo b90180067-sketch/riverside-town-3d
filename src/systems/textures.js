@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE } from '../config/constants.js';
+import { patchMaterialWithWave } from './animeAir.js';
 
 function createCanvas(w, h) {
   const canvas = document.createElement('canvas');
@@ -426,6 +427,11 @@ export function createMaterialLibrary() {
     carHeadlight: carHeadlightMat,
     carTaillight: carTaillightMat,
   };
+
+  // Inject synchronized world reveal wave `uWave` across all architectural & vehicle materials
+  for (const mat of Object.values(materials)) {
+    patchMaterialWithWave(mat);
+  }
 
   return {
     materials,

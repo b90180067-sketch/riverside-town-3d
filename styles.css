@@ -196,6 +196,12 @@ body,
   color: var(--hud-muted);
 }
 
+.metric-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .metric-pill {
   font-size: 11px;
   font-weight: 700;
@@ -206,6 +212,23 @@ body,
   border: 1px solid rgba(158, 205, 187, 0.4);
   color: #dff5ee;
   white-space: nowrap;
+}
+
+#frozen-badge {
+  background: rgba(227, 184, 91, 0.26);
+  border-color: rgba(255, 224, 140, 0.55);
+  color: #ffe7ad;
+}
+
+.wave-btn {
+  border-color: rgba(158, 220, 130, 0.45);
+  color: #dff5c8;
+}
+
+.wave-btn:hover {
+  background: rgba(120, 196, 84, 0.26);
+  border-color: rgba(185, 240, 140, 0.72);
+  color: #ffffff;
 }
 
 .mode-row {

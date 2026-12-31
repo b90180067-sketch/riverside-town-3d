@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { PALETTE, RIVERBED_LEVEL } from '../config/constants.js';
+import { ANIME_PALETTE, PALETTE, RIVERBED_LEVEL } from '../config/constants.js';
+import { ANIME_UNIFORMS, FRAG, hexToLinearVec3 } from '../systems/animeAir.js';
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -19,10 +20,10 @@ function hillWaveHeight(x, z) {
 
 /**
  * Creates the valley terrain system + getTerrainHeight(x, z).
- * - Flat basin (y = 0) inside r <= 155m
+ * - Flat basin (y = 0) inside r <= 155m (100% preserved from v1.0.0)
  * - Smooth river channel carved to y = -5.5m along S-curve
  * - Rolling green hills & terraced vineyards rising to 45..115m in r = 165..480m
- * - Valley notches carved for North river entrance & SW river exit
+ * - Upgraded v2.0.0 ShaderMaterial: hand-painted 2-tone grass + ragged dirt trails + vineyard terraces + uWave
  */
 export function createTerrainSystem(riverSystem) {
   const _rvScratch = { dist: 0, halfWidth: 0, bankDist: 0 };
@@ -73,21 +74,15 @@ export function createTerrainSystem(riverSystem) {
 
   function buildTerrain(scene) {
     const size = 1000;
-    const segments = 144;
+    const segments = 128;
     const geo = new THREE.PlaneGeometry(size, size, segments, segments);
     geo.rotateX(-Math.PI / 2);
 
     const posAttr = geo.attributes.position;
     const vertCount = posAttr.count;
-    const colors = new Float32Array(vertCount * 3);
-
-    const cTownGround = new THREE.Color(0xd2c4aa);
-    const cMeadow = new THREE.Color(PALETTE.HILL_GRASS);
-    const cVineyard = new THREE.Color(PALETTE.VINEYARD);
-    const cForest = new THREE.Color(PALETTE.FOREST_GREEN);
-    const cRiverbed = new THREE.Color(0x2c3627);
-    const cGrassSoft = new THREE.Color(0x7c9751);
-    const tmp = new THREE.Color();
+    // aZoneMask: x = townCobbleWeight, y = vineyardStripeWeight, z = riverbedWeight, w = elevForestWeight
+    const zoneMask = new Float32Array(vertCount * 4);
+    const hedgerowAttr = new Float32Array(vertCount);
 
     for (let i = 0; i < vertCount; i++) {
       const x = posAttr.getX(i);
@@ -96,56 +91,129 @@ export function createTerrainSystem(riverSystem) {
       posAttr.setY(i, y);
 
       const r = Math.hypot(x, z);
-      const rv = riverSystem.queryRiver(x, z);
+      const rv = riverSystem.queryRiver(x, z, _rvScratch);
 
-      if (y < -1.8) {
-        tmp.copy(cRiverbed);
-      } else if (r < 142.0 && rv.bankDist > 2.5) {
-        // Town ground: warm limestone cobble/earth inside town core, soft green grass near outskirts & river parks
-        const coreMix = 1.0 - smoothstep(68.0, 138.0, r);
-        const riverGrass = 1.0 - smoothstep(2.5, 16.0, rv.bankDist);
-        tmp.copy(cGrassSoft).lerp(cTownGround, coreMix * (1.0 - riverGrass * 0.72));
-      } else {
-        // Surrounding valley hills with terraced vineyard stripes along elevation contours
-        const elevT = smoothstep(2.0, 75.0, y);
-        const contourWave = Math.sin(y * 1.45 + x * 0.015 - z * 0.012);
-        const isVineyardZone = r > 165.0 && r < 375.0 && y > 3.5 && y < 65.0;
+      let townCobble = 0.0;
+      let vineyardStripe = 0.0;
+      let riverbed = 0.0;
+      let elevForest = 0.0;
+      let hedgerow = 0.0;
 
-        tmp.copy(cMeadow);
-        if (isVineyardZone) {
-          const stripe = smoothstep(-0.25, 0.35, contourWave);
-          tmp.lerp(cVineyard, stripe * 0.75);
-          // Darker hedgerow divider lines between vineyard terraces
-          const ridgeBand = Math.abs(Math.sin(x * 0.022 + z * 0.018));
-          if (ridgeBand < 0.14) {
-            tmp.lerp(cForest, 0.52);
-          }
-        }
-        // Higher ridges turn deeper forest green
-        tmp.lerp(cForest, smoothstep(0.45, 0.95, elevT) * 0.65);
-
-        // Soft organic variation
-        const n = Math.sin(x * 0.045) * Math.cos(z * 0.045) * 0.04;
-        tmp.offsetHSL(0, 0, n);
+      if (y < -1.2) {
+        riverbed = smoothstep(-1.2, -2.8, y);
       }
 
-      colors[i * 3] = tmp.r;
-      colors[i * 3 + 1] = tmp.g;
-      colors[i * 3 + 2] = tmp.b;
+      if (r < 112.0 && rv.bankDist > 2.4) {
+        const coreMix = 1.0 - smoothstep(42.0, 96.0, r);
+        const riverGrass = 1.0 - smoothstep(2.4, 18.5, rv.bankDist);
+        townCobble = coreMix * (1.0 - riverGrass * 0.85) * (1.0 - riverbed);
+      }
+
+      if (r > 158.0 && y > 2.5) {
+        const elevT = smoothstep(2.0, 75.0, y);
+        const contourWave = Math.sin(y * 1.45 + x * 0.015 - z * 0.012);
+        const isVineyardZone = smoothstep(160.0, 185.0, r)
+          * (1.0 - smoothstep(345.0, 390.0, r))
+          * smoothstep(3.0, 7.0, y)
+          * (1.0 - smoothstep(55.0, 72.0, y));
+
+        vineyardStripe = smoothstep(-0.25, 0.35, contourWave) * isVineyardZone;
+        const ridgeBand = Math.abs(Math.sin(x * 0.022 + z * 0.018));
+        hedgerow = (1.0 - smoothstep(0.08, 0.16, ridgeBand)) * isVineyardZone;
+        elevForest = smoothstep(0.42, 0.92, elevT) * 0.72;
+      }
+
+      const idx4 = i * 4;
+      zoneMask[idx4] = townCobble;
+      zoneMask[idx4 + 1] = vineyardStripe;
+      zoneMask[idx4 + 2] = riverbed;
+      zoneMask[idx4 + 3] = elevForest;
+      hedgerowAttr[i] = hedgerow;
     }
 
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('aZoneMask', new THREE.BufferAttribute(zoneMask, 4));
+    geo.setAttribute('aHedgerow', new THREE.BufferAttribute(hedgerowAttr, 1));
     geo.computeVertexNormals();
 
-    const terrainMat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.92,
-      metalness: 0.0,
+    const terrainMat = new THREE.ShaderMaterial({
+      uniforms: ANIME_UNIFORMS,
+      vertexShader: /* glsl */ `
+        attribute vec4 aZoneMask;
+        attribute float aHedgerow;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        varying vec4 vZoneMask;
+        varying float vHedgerow;
+
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          vZoneMask = aZoneMask;
+          vHedgerow = aHedgerow;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: FRAG + /* glsl */ `
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        varying vec4 vZoneMask;
+        varying float vHedgerow;
+
+        void main() {
+          vec3 w = vWorldPos;
+
+          // Hand-painted 2-tone anime grass (video-specs.md: #6CAD42 -> #AAD152)
+          float tone = noise2(w.xz * 0.08) * 0.45 + noise2(w.xz * 0.42) * 0.35 + noise2(w.xz * 1.8) * 0.20;
+          vec3 green = mix(
+            ${hexToLinearVec3(ANIME_PALETTE.GRASS_DARK)},
+            ${hexToLinearVec3(ANIME_PALETTE.GRASS_LIGHT)},
+            smoothstep(0.28, 0.72, tone)
+          );
+
+          // Hand-painted natural dirt trails with ragged noise edges (#DAC388 -> #ECDAA2)
+          vec3 earth = mix(
+            ${hexToLinearVec3(ANIME_PALETTE.EARTH_DARK)},
+            ${hexToLinearVec3(ANIME_PALETTE.EARTH_LIGHT)},
+            noise2(w.xz * 0.75) * 0.6 + noise2(w.xz * 1.8) * 0.4
+          );
+          float pathDist = dirtPathDist(w.xz);
+          float raggedEdge = (noise2(w.xz * 0.55) - 0.5) * 2.2 + (noise2(w.xz * 1.4) - 0.5) * 0.8;
+          float soilMask = (1.0 - smoothstep(1.8, 3.6, pathDist + raggedEdge)) * (1.0 - vZoneMask.z);
+          vec3 groundPaint = mix(green, earth, soilMask);
+
+          // Warm Mediterranean limestone cobble ground inside town core
+          vec3 cobbleBase = mix(
+            ${hexToLinearVec3(0xc9b99c)},
+            ${hexToLinearVec3(0xd9ccb3)},
+            noise2(w.xz * 0.65)
+          );
+          groundPaint = mix(groundPaint, cobbleBase, vZoneMask.x);
+
+          // Terraced vineyard stripes & dark hedgerows on surrounding valley hills
+          vec3 vineyardCol = ${hexToLinearVec3(PALETTE.VINEYARD)};
+          vec3 forestCol = ${hexToLinearVec3(PALETTE.FOREST_GREEN)};
+          groundPaint = mix(groundPaint, vineyardCol, vZoneMask.y * 0.58);
+          groundPaint = mix(groundPaint, forestCol, vHedgerow * 0.52);
+          groundPaint = mix(groundPaint, forestCol, vZoneMask.w * 0.68);
+
+          // Mossy dark riverbed beneath the S-curve water
+          vec3 riverbedCol = ${hexToLinearVec3(0x2c3627)};
+          groundPaint = mix(groundPaint, riverbedCol, vZoneMask.z);
+
+          float light = cel(vWorldNormal);
+          vec3 finalCol = finish(sunlit(groundPaint, light), w);
+
+          gl_FragColor = vec4(finalCol, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
     });
 
     const terrainMesh = new THREE.Mesh(geo, terrainMat);
     terrainMesh.name = 'ValleyTerrain';
-    terrainMesh.receiveShadow = true;
+    terrainMesh.receiveShadow = false;
     terrainMesh.castShadow = false;
     scene.add(terrainMesh);
 
