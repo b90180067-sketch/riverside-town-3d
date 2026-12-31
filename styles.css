@@ -509,7 +509,7 @@ body,
     bottom: 10px;
   }
   .hud-bottom-right {
-    bottom: 66px;
+    bottom: 132px;
   }
 }
 
@@ -518,9 +518,20 @@ body,
     min-width: 0;
     width: calc(100vw - 24px);
   }
+  /* Anchor the landmark bar to both gutters so the 6 buttons wrap into
+     3–4 compact rows instead of a tall 195px-wide column. */
+  .hud-bottom-center {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+  /* Clear the tallest wrapped landmark bar (5 rows = 179px at 360px wide)
+     plus an 11px gap and the 10px bottom offset. */
   .hud-top-right {
     top: auto;
-    bottom: 104px;
+    bottom: 200px;
     right: 12px;
     width: 185px;
   }
@@ -530,5 +541,13 @@ body,
   .landmark-btn {
     padding: 5px 7px;
     font-size: 11px;
+  }
+  /* The bottom-right panel is empty outside walk mode. */
+  .hud-bottom-right:has(#walk-pad.hidden) {
+    display: none;
+  }
+  /* Walk pad: sit 8px above the lighting card (bottom 200px + 120px tall). */
+  .hud-bottom-right:has(#walk-pad:not(.hidden)) {
+    bottom: 328px;
   }
 }
