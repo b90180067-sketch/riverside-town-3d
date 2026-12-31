@@ -319,9 +319,157 @@ export function buildAnimeParticles(
     scene.add(lampHaloPoints);
   }
 
+  // =========================================================================
+  // 4. ANALYTIC GLIDING SWALLOWS CIRCLING ABOVE THE VALLEY
+  // =========================================================================
+  const birdCount = 20;
+  const birdPos = new Float32Array(birdCount * 3);
+  const birdOrbit = new Float32Array(birdCount * 4);
+  const birdCenters = [
+    { x: -12, y: 32, z: -18, r: 48 },
+    { x: -46, y: 27, z: 18, r: 34 },
+    { x: 12, y: 38, z: -48, r: 55 },
+    { x: -82, y: 30, z: 54, r: 32 },
+  ];
+  for (let i = 0; i < birdCount; i++) {
+    const c = birdCenters[i % birdCenters.length];
+    birdPos[i * 3] = c.x;
+    birdPos[i * 3 + 1] = c.y + (i % 4) * 2.4;
+    birdPos[i * 3 + 2] = c.z;
+    birdOrbit[i * 4] = c.r + (rand() - 0.5) * 14.0;
+    birdOrbit[i * 4 + 1] = (0.055 + rand() * 0.035) * (i % 2 === 0 ? 1 : -1);
+    birdOrbit[i * 4 + 2] = rand() * Math.PI * 2;
+    birdOrbit[i * 4 + 3] = rand() * 4.0;
+  }
+  const birdGeo = new THREE.BufferGeometry();
+  birdGeo.setAttribute('position', new THREE.BufferAttribute(birdPos, 3));
+  birdGeo.setAttribute('aOrbit', new THREE.BufferAttribute(birdOrbit, 4));
+  birdGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(-28, 32, 0), 130);
+  const birdMat = new THREE.ShaderMaterial({
+    uniforms: ANIME_UNIFORMS,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: COMMON + /* glsl */ `
+      attribute vec4 aOrbit;
+      varying float vFlap;
+      varying vec3 vWorldPos;
+      void main() {
+        float t = uTime * aOrbit.y + aOrbit.z;
+        vec3 p = position;
+        p.x += cos(t) * aOrbit.x;
+        p.z += sin(t) * aOrbit.x * 0.68;
+        p.y += sin(t * 2.1 + aOrbit.z) * 2.2;
+        vWorldPos = p;
+        vFlap = sin(uTime * 6.0 + aOrbit.z * 3.0);
+        vec4 mv = viewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp(165.0 / max(1.0, -mv.z), 4.0, 17.0);
+      }
+    `,
+    fragmentShader: COMMON + /* glsl */ `
+      varying float vFlap;
+      varying vec3 vWorldPos;
+      void main() {
+        float dWave = length(vWorldPos.xz - uWaveOrigin.xz);
+        if (uWave < uWaveMax - 0.5 && dWave > uWave) discard;
+        vec2 p = gl_PointCoord - vec2(0.5, 0.16);
+        float wingY = p.y + abs(p.x) * (0.52 + 0.24 * vFlap);
+        float wings = smoothstep(0.085, 0.018, abs(wingY)) * smoothstep(0.5, 0.32, abs(p.x));
+        float body = smoothstep(0.11, 0.04, length((p - vec2(0.0, 0.08)) * vec2(1.8, 1.0)));
+        float mask = max(wings, body);
+        if (mask <= 0.02) discard;
+        vec3 col = mix(vec3(0.045, 0.065, 0.085), vec3(0.11, 0.14, 0.18), 1.0 - uNightFactor);
+        gl_FragColor = vec4(col, mask * 0.88);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  const birdPoints = new THREE.Points(birdGeo, birdMat);
+  birdPoints.name = 'AnalyticGlidingBirds';
+  birdPoints.frustumCulled = false;
+  scene.add(birdPoints);
+
+  // =========================================================================
+  // 5. WARM FIREFLIES NEAR RIVERBANKS & GARDEN (night glow, analytic motion)
+  // =========================================================================
+  const fireflyCount = 64;
+  const ffPos = new Float32Array(fireflyCount * 3);
+  const ffData = new Float32Array(fireflyCount * 4);
+  const fireflyAnchors = [
+    { x: -48, z: 95, spread: 16, y: 1.0 },
+    { x: -22, z: 15, spread: 10, y: 1.4 },
+    { x: -66, z: -26, spread: 14, y: 0.8 },
+    { x: -74, z: 34, spread: 15, y: 0.8 },
+    { x: 28, z: 100, spread: 16, y: 0.8 },
+    { x: 64, z: -18, spread: 13, y: 0.7 },
+  ];
+  for (let i = 0; i < fireflyCount; i++) {
+    const a = fireflyAnchors[i % fireflyAnchors.length];
+    const ang = rand() * Math.PI * 2;
+    const dist = Math.sqrt(rand()) * a.spread;
+    ffPos[i * 3] = a.x + Math.cos(ang) * dist;
+    ffPos[i * 3 + 1] = a.y + rand() * 2.2;
+    ffPos[i * 3 + 2] = a.z + Math.sin(ang) * dist;
+    ffData[i * 4] = rand() * Math.PI * 2;
+    ffData[i * 4 + 1] = 0.8 + rand() * 1.6;
+    ffData[i * 4 + 2] = 1.4 + rand() * 2.4;
+    ffData[i * 4 + 3] = rand() * 4.0;
+  }
+  const ffGeo = new THREE.BufferGeometry();
+  ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+  ffGeo.setAttribute('aFirefly', new THREE.BufferAttribute(ffData, 4));
+  ffGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(-30, 2, 35), 125);
+  const ffMat = new THREE.ShaderMaterial({
+    uniforms: ANIME_UNIFORMS,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: COMMON + /* glsl */ `
+      attribute vec4 aFirefly;
+      varying float vPulse;
+      varying vec3 vWorldPos;
+      void main() {
+        float ph = aFirefly.x;
+        vec3 p = position;
+        p.x += sin(uTime * 0.34 * aFirefly.y + ph) * aFirefly.z;
+        p.z += cos(uTime * 0.29 * aFirefly.z + ph * 1.7) * aFirefly.y * 0.7;
+        p.y += sin(uTime * 0.62 + ph * 2.3) * 0.52;
+        vWorldPos = p;
+        vPulse = 0.55 + 0.45 * sin(uTime * 1.8 + ph * 3.1);
+        vec4 mv = viewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp(95.0 / max(1.0, -mv.z), 3.0, 10.0);
+      }
+    `,
+    fragmentShader: COMMON + /* glsl */ `
+      varying float vPulse;
+      varying vec3 vWorldPos;
+      void main() {
+        float dWave = length(vWorldPos.xz - uWaveOrigin.xz);
+        if (uWave < uWaveMax - 0.5 && dWave > uWave) discard;
+        float d = length(gl_PointCoord - 0.5);
+        float core = smoothstep(0.14, 0.0, d);
+        float halo = smoothstep(0.5, 0.0, d) * 0.36;
+        float strength = (core + halo) * vPulse * max(uNightFactor, 0.12) * 0.78;
+        if (strength <= 0.004) discard;
+        vec3 col = vec3(1.0, 0.86, 0.36);
+        gl_FragColor = vec4(col * strength, strength);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  const fireflyPoints = new THREE.Points(ffGeo, ffMat);
+  fireflyPoints.name = 'AnalyticFireflies';
+  fireflyPoints.frustumCulled = false;
+  scene.add(fireflyPoints);
+
   return {
-    analyticParticleCount: sparkleCount + leafCount,
+    analyticParticleCount: sparkleCount + leafCount + birdCount + fireflyCount,
     softGlowEnabled: true,
+    birdCount,
+    fireflyCount,
     update() {
       if (lampHaloPoints) {
         lampHaloPoints.visible = ANIME_UNIFORMS.uNightFactor.value > 0.05;

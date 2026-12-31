@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PALETTE, CAR_COLORS } from '../config/constants.js';
-import { GARDEN_SPEC, RING_ROAD_LOOP } from '../config/layoutData.js';
+import { GARDEN_SPEC } from '../config/layoutData.js';
+import { ROAD_HALF_WIDTH, createRingRoadCurve } from '../systems/spatial.js';
 import { createRoadTexture } from '../systems/textures.js';
 
 /**
@@ -9,7 +10,7 @@ import { createRoadTexture } from '../systems/textures.js';
  * 2. Closed Asphalt Ring Road wrapping the town and linking North & South bridges
  * 3. 8 Animated Low-Poly Cars (using 5 InstancedMeshes for crisp performance)
  */
-export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem, dynamicMaterials, colliders) {
+export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem, dynamicMaterials, colliders, prebuiltRoadCurve = null) {
   let instancedMeshCount = 0;
 
   // =========================================================================
@@ -39,7 +40,7 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
   const startZ = g.centerZ - totalGridD / 2 + g.bedD / 2;
 
   const cropInstances = [];
-  const cropPalette = [0x5d8d3b, 0x79a84b, 0x477434, 0x8fb555, 0x568247];
+  const cropPalette = [0x5d8d3b, 0x79a84b, 0x477434, 0x8fb555, 0x568247, 0xd48b45, 0x9a6b9e, 0xc4b24d];
 
   for (let r = 0; r < g.rows; r++) {
     for (let c = 0; c < g.cols; c++) {
@@ -121,16 +122,49 @@ export function buildGardenAndRoads(scene, batcher, bridgesSystem, terrainSystem
   batcher.addBox('wood', 4.6, 2.7, 3.4, { x: sx, y: 1.35, z: sz, color: 0x9b7954 });
   batcher.addGableRoof('roofTile', 5.2, 1.4, 4.0, { x: sx, y: 2.7, z: sz, color: PALETTE.ROOF_TILE });
   batcher.addBox('wood', 1.1, 2.0, 0.16, { x: sx, y: 1.0, z: sz - 1.72, color: PALETTE.WOOD_DARK });
+  // Shed window, roof ridge and trim
+  batcher.addBox('windowLit', 1.0, 0.85, 0.14, { x: sx + 1.25, y: 1.55, z: sz - 1.72, color: PALETTE.WINDOW_DARK });
+  batcher.addBox('detail', 1.26, 0.12, 0.24, { x: sx + 1.25, y: 1.08, z: sz - 1.75, color: PALETTE.TRIM_WHITE });
+  batcher.addBox('detail', 1.26, 0.12, 0.24, { x: sx + 1.25, y: 2.02, z: sz - 1.75, color: PALETTE.TRIM_WHITE });
+  batcher.addBox('detail', 0.11, 0.85, 0.2, { x: sx + 0.68, y: 1.55, z: sz - 1.75, color: PALETTE.TRIM_WHITE });
+  batcher.addBox('detail', 0.11, 0.85, 0.2, { x: sx + 1.82, y: 1.55, z: sz - 1.75, color: PALETTE.TRIM_WHITE });
+  batcher.addBox('detail', 5.35, 0.13, 0.22, { x: sx, y: 4.12, z: sz, color: PALETTE.ROOF_TILE_DARK });
+  // Scarecrow at the central garden crossing
+  const scX = -48.0;
+  const scZ = 98.0;
+  batcher.addBox('detail', 0.16, 2.45, 0.16, { x: scX, y: 1.22, z: scZ, color: 0x6e4f35 });
+  batcher.addBox('detail', 1.6, 0.14, 0.14, { x: scX, y: 1.72, z: scZ, color: 0x6e4f35 });
+  batcher.addBox('detail', 0.92, 0.82, 0.32, { x: scX, y: 1.45, z: scZ, color: 0x8f4d3d });
+  batcher.addBox('detail', 0.68, 0.42, 0.26, { x: scX, y: 1.05, z: scZ, color: 0x415f79 });
+  batcher.addCylinder('detail', 0.25, 0.25, 0.42, 8, { x: scX, y: 2.06, z: scZ, color: 0xe6cda7 });
+  batcher.addCylinder('detail', 0.42, 0.42, 0.07, 10, { x: scX, y: 2.31, z: scZ, color: 0xc59c48 });
+  batcher.addCylinder('detail', 0.14, 0.28, 0.42, 8, { x: scX, y: 2.47, z: scZ, color: 0xc59c48 });
+  // Decorative fence posts & rose/flower corner planters
+  const fenceCols = [0xd85f59, 0xe5b03f, 0xf0e4d0, 0xd97d8d];
+  let fIdx = 0;
+  for (const fz of [g.centerZ - fenceHalfD, g.centerZ + fenceHalfD]) {
+    for (let k = -2; k <= 2; k++) {
+      batcher.addBox('detail', 0.26, 0.86, 0.26, { x: g.centerX + k * 9.2, y: 0.43, z: fz, color: 0x7a5a3c });
+      batcher.addBox('detail', 0.34, 0.1, 0.34, { x: g.centerX + k * 9.2, y: 0.91, z: fz, color: 0xcfc3aa });
+    }
+  }
+  for (const fx of [g.centerX - fenceHalfW, g.centerX + fenceHalfW]) {
+    for (const fzOff of [-7.0, 0.0, 7.0]) {
+      batcher.addBox('detail', 0.26, 0.86, 0.26, { x: fx, y: 0.43, z: g.centerZ + fzOff, color: 0x7a5a3c });
+      batcher.addBox('detail', 0.56, 0.32, 0.56, { x: fx + (fx < g.centerX ? -0.6 : 0.6), y: 0.24, z: g.centerZ + fzOff, color: 0x6b4a31 });
+      batcher.addBox('detail', 0.46, 0.32, 0.46, { x: fx + (fx < g.centerX ? -0.6 : 0.6), y: 0.56, z: g.centerZ + fzOff, color: 0x5c8644 });
+      batcher.addBox('detail', 0.3, 0.22, 0.3, { x: fx + (fx < g.centerX ? -0.6 : 0.6), y: 0.82, z: g.centerZ + fzOff, color: fenceCols[fIdx++ % fenceCols.length] });
+    }
+  }
   colliders.addBox(sx, sz, 4.9, 3.7, 0);
 
   // =========================================================================
   // 2. CLOSED ASPHALT RING ROAD RIBBON
   // =========================================================================
-  const roadPts = RING_ROAD_LOOP.map(([x, z]) => new THREE.Vector3(x, 0.06, z));
-  const roadCurve = new THREE.CatmullRomCurve3(roadPts, true, 'catmullrom', 0.4);
+  const roadCurve = prebuiltRoadCurve || createRingRoadCurve(bridgesSystem);
 
-  const roadSegs = 220;
-  const roadHalfW = 3.75; // 7.5m wide asphalt road
+  const roadSegs = 260;
+  const roadHalfW = ROAD_HALF_WIDTH; // 7.5m wide asphalt road
   const rPositions = new Float32Array((roadSegs + 1) * 2 * 3);
   const rUvs = new Float32Array((roadSegs + 1) * 2 * 2);
   const rIndices = [];

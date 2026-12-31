@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ANIME_PALETTE, PALETTE, RIVERBED_LEVEL } from '../config/constants.js';
+import { HILLSIDE_FARMHOUSES } from '../config/layoutData.js';
 import { ANIME_UNIFORMS, FRAG, hexToLinearVec3 } from '../systems/animeAir.js';
 
 function smoothstep(edge0, edge1, x) {
@@ -28,7 +29,7 @@ function hillWaveHeight(x, z) {
 export function createTerrainSystem(riverSystem) {
   const _rvScratch = { dist: 0, halfWidth: 0, bankDist: 0 };
 
-  function getTerrainHeight(x, z) {
+  function getNaturalTerrainHeight(x, z) {
     const r = Math.hypot(x, z);
     const rv = riverSystem.queryRiver(x, z, _rvScratch);
 
@@ -72,9 +73,52 @@ export function createTerrainSystem(riverSystem) {
     return h;
   }
 
+  // Hillside farmhouse plateaus: a broad level cut with a soft earthen blend
+  // into the surrounding slope. The flat radius is wide enough that every
+  // triangle of the terrain mesh under each house is level (no floating corners).
+  const terracePads = HILLSIDE_FARMHOUSES.map((farm) => {
+    const padRadius = Math.hypot(farm.w + 1.8, farm.d + 1.8) * 0.5 + 0.8;
+    return {
+      x: farm.x,
+      z: farm.z,
+      h: getNaturalTerrainHeight(farm.x, farm.z),
+      flatR: padRadius + 6.0,
+      blendR: padRadius + 15.0,
+    };
+  });
+
+  function getTerrainHeight(x, z) {
+    let h = getNaturalTerrainHeight(x, z);
+    for (let i = 0; i < terracePads.length; i++) {
+      const pad = terracePads[i];
+      const dx = x - pad.x;
+      const dz = z - pad.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= pad.blendR) continue;
+      const w = 1.0 - smoothstep(pad.flatR, pad.blendR, d);
+      h = h * (1.0 - w) + pad.h * w;
+    }
+    return h;
+  }
+
+  // Non-uniform grid: 3.24 m cells across the town/river basin (|x|,|z| <= 240 m)
+  // and 16.25 m cells on the distant hills. This resolves the carved river banks
+  // and farmhouse plateaus without paying for a dense 1000 m grid.
+  const TERRAIN_GRID = 180;
+  const TERRAIN_INNER_WORLD = 240;
+  const TERRAIN_INNER_CELLS_PER_AXIS = 148;
+  const TERRAIN_GRID_HALF = 500 * (TERRAIN_INNER_CELLS_PER_AXIS / TERRAIN_GRID);
+  function warpTerrainCoord(v) {
+    const a = Math.abs(v);
+    if (a <= TERRAIN_GRID_HALF) {
+      return Math.sign(v) * (a / TERRAIN_GRID_HALF) * TERRAIN_INNER_WORLD;
+    }
+    return Math.sign(v) * (TERRAIN_INNER_WORLD + ((a - TERRAIN_GRID_HALF) / (500 - TERRAIN_GRID_HALF)) * (500 - TERRAIN_INNER_WORLD));
+  }
+
   function buildTerrain(scene) {
     const size = 1000;
-    const segments = 128;
+    const segments = TERRAIN_GRID;
     const geo = new THREE.PlaneGeometry(size, size, segments, segments);
     geo.rotateX(-Math.PI / 2);
 
@@ -85,10 +129,10 @@ export function createTerrainSystem(riverSystem) {
     const hedgerowAttr = new Float32Array(vertCount);
 
     for (let i = 0; i < vertCount; i++) {
-      const x = posAttr.getX(i);
-      const z = posAttr.getZ(i);
+      const x = warpTerrainCoord(posAttr.getX(i));
+      const z = warpTerrainCoord(posAttr.getZ(i));
       const y = getTerrainHeight(x, z);
-      posAttr.setY(i, y);
+      posAttr.setXYZ(i, x, y, z);
 
       const r = Math.hypot(x, z);
       const rv = riverSystem.queryRiver(x, z, _rvScratch);
@@ -136,8 +180,11 @@ export function createTerrainSystem(riverSystem) {
     geo.computeVertexNormals();
 
     const terrainMat = new THREE.ShaderMaterial({
-      uniforms: ANIME_UNIFORMS,
+      lights: true,
+      uniforms: Object.assign({}, THREE.UniformsLib.lights, ANIME_UNIFORMS),
       vertexShader: /* glsl */ `
+        #include <common>
+        #include <shadowmap_pars_vertex>
         attribute vec4 aZoneMask;
         attribute float aHedgerow;
         varying vec3 vWorldPos;
@@ -146,15 +193,24 @@ export function createTerrainSystem(riverSystem) {
         varying float vHedgerow;
 
         void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
+          vec3 transformed = position;
+          vec3 objectNormal = normal;
+          vec3 transformedNormal = normalMatrix * objectNormal;
+          vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+          #include <shadowmap_vertex>
+          vWorldPos = worldPosition.xyz;
           vWorldNormal = normalize(mat3(modelMatrix) * normal);
           vZoneMask = aZoneMask;
           vHedgerow = aHedgerow;
-          gl_Position = projectionMatrix * viewMatrix * wp;
+          gl_Position = projectionMatrix * viewMatrix * worldPosition;
         }
       `,
       fragmentShader: FRAG + /* glsl */ `
+        #include <common>
+        #include <packing>
+        #include <lights_pars_begin>
+        #include <shadowmap_pars_fragment>
+        #include <shadowmask_pars_fragment>
         varying vec3 vWorldPos;
         varying vec3 vWorldNormal;
         varying vec4 vZoneMask;
@@ -163,13 +219,18 @@ export function createTerrainSystem(riverSystem) {
         void main() {
           vec3 w = vWorldPos;
 
-          // Hand-painted 2-tone anime grass (video-specs.md: #6CAD42 -> #AAD152)
+          // Hand-painted 2-tone anime meadow with broad sun-bleached brush fields
           float tone = noise2(w.xz * 0.08) * 0.45 + noise2(w.xz * 0.42) * 0.35 + noise2(w.xz * 1.8) * 0.20;
+          float sunField = noise2(w.xz * 0.028 + vec2(13.1, 7.7));
           vec3 green = mix(
             ${hexToLinearVec3(ANIME_PALETTE.GRASS_DARK)},
             ${hexToLinearVec3(ANIME_PALETTE.GRASS_LIGHT)},
-            smoothstep(0.28, 0.72, tone)
+            smoothstep(0.26, 0.74, tone)
           );
+          green = mix(green, ${hexToLinearVec3(0xd5cf72)}, smoothstep(0.66, 0.92, sunField) * 0.26);
+          // Directional hand-painted grass strokes
+          float strokes = noise2(vec2(w.x * 0.95 + sin(w.z * 0.21) * 1.4, w.z * 0.22 + w.y * 0.16));
+          green *= 0.92 + strokes * 0.16;
 
           // Hand-painted natural dirt trails with ragged noise edges (#DAC388 -> #ECDAA2)
           vec3 earth = mix(
@@ -180,30 +241,52 @@ export function createTerrainSystem(riverSystem) {
           float pathDist = dirtPathDist(w.xz);
           float raggedEdge = (noise2(w.xz * 0.55) - 0.5) * 2.2 + (noise2(w.xz * 1.4) - 0.5) * 0.8;
           float soilMask = (1.0 - smoothstep(1.8, 3.6, pathDist + raggedEdge)) * (1.0 - vZoneMask.z);
+          earth = mix(earth, earth * vec3(0.9, 0.86, 0.8), smoothstep(0.55, 0.85, noise2(w.xz * 5.5)) * 0.3);
           vec3 groundPaint = mix(green, earth, soilMask);
 
-          // Warm Mediterranean limestone cobble ground inside town core
+          // Warm Mediterranean limestone cobble ground inside town core with subtle paver joints
           vec3 cobbleBase = mix(
             ${hexToLinearVec3(0xc9b99c)},
             ${hexToLinearVec3(0xd9ccb3)},
             noise2(w.xz * 0.65)
           );
+          vec2 paverUv = w.xz * 0.52;
+          vec2 paverCell = abs(fract(paverUv + vec2(0.5)) - 0.5);
+          float paverJoint = smoothstep(0.38, 0.5, max(paverCell.x, paverCell.y));
+          float paverTone = hash1(floor(paverUv) + 7.0);
+          cobbleBase *= 0.9 + paverTone * 0.17;
+          cobbleBase = mix(cobbleBase, cobbleBase * 0.72, paverJoint * 0.62);
           groundPaint = mix(groundPaint, cobbleBase, vZoneMask.x);
 
           // Terraced vineyard stripes & dark hedgerows on surrounding valley hills
           vec3 vineyardCol = ${hexToLinearVec3(PALETTE.VINEYARD)};
           vec3 forestCol = ${hexToLinearVec3(PALETTE.FOREST_GREEN)};
-          groundPaint = mix(groundPaint, vineyardCol, vZoneMask.y * 0.58);
+          float vineRow = smoothstep(0.36, 0.52, sin(w.y * 3.8 + w.x * 0.05) * 0.5 + 0.5);
+          vec3 vinePaint = mix(vineyardCol * 0.78, vineyardCol * 1.13, vineRow);
+          groundPaint = mix(groundPaint, vinePaint, vZoneMask.y * 0.62);
           groundPaint = mix(groundPaint, forestCol, vHedgerow * 0.52);
           groundPaint = mix(groundPaint, forestCol, vZoneMask.w * 0.68);
 
-          // Mossy dark riverbed beneath the S-curve water
-          vec3 riverbedCol = ${hexToLinearVec3(0x2c3627)};
+          // Mossy dark riverbed + pale pebble shoreline band near the waterline
+          vec3 riverbedCol = mix(
+            ${hexToLinearVec3(0x2c3627)},
+            ${hexToLinearVec3(0x4a4f35)},
+            noise2(w.xz * 1.7)
+          );
+          float shoreBand = (1.0 - smoothstep(0.15, 1.15, abs(w.y + 3.5))) * (1.0 - vZoneMask.x);
+          vec3 shoreCol = mix(${hexToLinearVec3(0xb9aa83)}, ${hexToLinearVec3(0x8f8b70)}, noise2(w.xz * 3.2));
+          groundPaint = mix(groundPaint, shoreCol, shoreBand * 0.72);
           groundPaint = mix(groundPaint, riverbedCol, vZoneMask.z);
 
           float light = cel(vWorldNormal);
-          vec3 finalCol = finish(sunlit(groundPaint, light), w);
+          vec3 finalCol = sunlit(groundPaint, light);
 
+          // Real sun-shadow receiving on the custom shader (cool blue-tinted shade)
+          float shadowMask = getShadowMask();
+          vec3 shadowTint = vec3(0.42, 0.54, 0.78);
+          finalCol *= mix(shadowTint, vec3(1.0), shadowMask);
+
+          finalCol = finish(finalCol, w);
           gl_FragColor = vec4(finalCol, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -213,7 +296,7 @@ export function createTerrainSystem(riverSystem) {
 
     const terrainMesh = new THREE.Mesh(geo, terrainMat);
     terrainMesh.name = 'ValleyTerrain';
-    terrainMesh.receiveShadow = false;
+    terrainMesh.receiveShadow = true;
     terrainMesh.castShadow = false;
     scene.add(terrainMesh);
 

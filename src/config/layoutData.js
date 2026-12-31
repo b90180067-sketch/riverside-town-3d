@@ -89,10 +89,11 @@ export const CLOCK_TOWER_SPEC = {
 };
 
 export const MINT_PAVILION_SPEC = {
-  x: -36.5,
-  z: 10.0,
-  width: 9.5,
-  depth: 8.5,
+  // Shifted west of the Clock Tower by a 2.1 m clear alley (was intersecting its corner).
+  x: -40.5,
+  z: 9.8,
+  width: 9.0,
+  depth: 8.0,
   height: 8.2,
 };
 
@@ -127,7 +128,8 @@ export const GARDEN_SPEC = {
   shedPos: [-56.0, 112.0],
 };
 
-// Closed ring road splines connecting East Ring -> North Bridge -> West Ring -> South Bridge -> South Old Town
+// Schematic closed ring road control points. The runtime road curve is rebuilt
+// from each bridge's exact axis in `systems/spatial.js` so it crosses straight.
 export const RING_ROAD_LOOP = [
   [20, 128],
   [58, 106],
@@ -153,6 +155,21 @@ export const RING_ROAD_LOOP = [
   [-32, 124],
 ];
 
+// Hillside farmhouses are placed on terrain-cut terraces (see terrain.js) so
+// their full footprint is supported by level ground instead of a tall plinth.
+export const HILLSIDE_FARMHOUSES = [
+  { x: -112, z: -170, w: 9.2, d: 7.4, h: 6.8 },
+  { x: -64, z: -204, w: 9.2, d: 7.4, h: 6.8 },
+  { x: 42, z: -196, w: 9.2, d: 7.4, h: 6.8 },
+  { x: 126, z: -162, w: 9.2, d: 7.4, h: 6.8 },
+  { x: 188, z: -78, w: 9.2, d: 7.4, h: 6.8 },
+  { x: 194, z: 46, w: 9.2, d: 7.4, h: 6.8 },
+  { x: -184, z: -92, w: 9.2, d: 7.4, h: 6.8 },
+  { x: -194, z: 24, w: 9.2, d: 7.4, h: 6.8 },
+  { x: 92, z: -180, w: 9.2, d: 7.4, h: 6.8 },
+  { x: -148, z: -146, w: 9.2, d: 7.4, h: 6.8 },
+];
+
 export const HERO_BUILDINGS_SPEC = {
   H1_PALAZZO: { x: 8.0, z: -56.0, w: 34.0, h: 13.5, d: 16.0, yaw: 0 },
   H2_CREAM_CURVED: { x: 56.0, z: -16.0, wingW: 15.0, h: 12.5, d: 11.5 },
@@ -166,7 +183,8 @@ export const HERO_BUILDINGS_SPEC = {
     westX: -18.0,
     eastX: 1.0,
   },
-  H4_BLUE_CLASSIC: { x: 9.5, z: 62.0, w: 14.5, h: 13.0, d: 12.0 },
-  H5_PINK_TURRET: { x: 26.0, z: 66.0, w: 14.0, h: 12.2, d: 13.0, turretR: 3.2 },
+  // H4/H5 nudged east to remove the 3.25 m plan overlap with H3's east flank and H4.
+  H4_BLUE_CLASSIC: { x: 14.0, z: 62.0, w: 14.5, h: 13.0, d: 12.0 },
+  H5_PINK_TURRET: { x: 31.8, z: 66.0, w: 14.0, h: 12.2, d: 13.0, turretR: 3.2 },
   H6_WEST_TWIN_SPIRE: { x: -86.0, z: -16.0, w: 18.0, h: 11.5, d: 13.0, yaw: 0.25 },
 };
