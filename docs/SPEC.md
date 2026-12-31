@@ -1,10 +1,14 @@
 # Đặc tả Kỹ thuật — Cảnh 3D Thị trấn Bên Sông (`riverside-town-3d`)
 
 > **Vai trò biên soạn:** Formalizer (Chuẩn hóa Yêu cầu & Đặc tả Kỹ thuật)  
-> **Phiên bản:** `1.0.0`  
-> **Liên kết Issue:** Epic `#1` (`#1.1` → `#1.5`) trong `docs/ISSUES.md`  
-> **Nhánh triển khai:** `feat/riverside-town-3d` (không merge trực tiếp vào `main`; chỉ `Lander` merge sau review & kiểm định xanh)  
-> **Nguồn tham chiếu:** Ảnh chụp toàn cảnh từ trên cao thị trấn châu Âu bên sông (`image.png`)
+> **Phiên bản:** `2.0.0` *(bảo toàn toàn bộ đặc tả nền `v1.0.0` Mục 1–9 và bổ sung đặc tả nâng cấp Anime World 3D từ Mục 10 trở đi)*  
+> **Liên kết Issue:**
+> - **Epic `#1` (`#1.1` → `#1.5`):** `MERGED` tại commit `488a3fb` trên nhánh `main`  
+> - **Epic `#2` (`#2.1` → `#2.6`):** `CLAIMED` trong `docs/ISSUES.md`  
+> **Nhánh triển khai hiện hành:** `feat/anime-world-detail-upgrade` (tách từ `main` `488a3fb`; không merge trực tiếp vào `main`; chỉ duy nhất `Lander` merge sau review & kiểm định xanh)  
+> **Nguồn tham chiếu:**
+> - Ảnh chụp toàn cảnh từ trên cao thị trấn châu Âu bên sông (`image.png`) — nền kiến trúc & bố cục `v1.0.0`  
+> - Bộ kỹ năng `anime-world-3d.skill` (`SKILL.md`, `references/video-specs.md`, `assets/starter/src/*.ts`, `starter-output.png`, `tree.png`) — nâng cấp chi tiết mỹ thuật, shader & sinh thái `v2.0.0`
 
 ---
 
@@ -439,12 +443,482 @@ Bản dựng trên nhánh `feat/riverside-town-3d` chỉ đạt yêu cầu giao 
 
 ---
 
-## 10. Phân công Trách nhiệm Thực thi (Mapping cho Engineering Manager)
+## 10. Nâng cấp Chi tiết Anime World 3D — Phạm vi & Kiến trúc Module (`v2.0.0` · Epic `#2`)
 
-| Thành viên | Sub-issue | Trách nhiệm trực tiếp theo đặc tả |
+### 10.1. Bất biến Bảo toàn Nền tảng `v1.0.0` (Backward-Compatibility Invariants)
+Mọi thay đổi thuộc Epic `#2` (`#2.1`–`#2.6`) **bắt buộc** giữ nguyên 100% các bất biến sau:
+1. **Runtime không cần build:** Chạy trực tiếp bằng **HTML5 + Three.js `0.165.0` Native ES Modules (`importmap`)** tại `index.html`, không thêm bundler/transpiler/TypeScript compile step, tổng dung lượng toàn bộ repo `< 5.0 MB`, `0` lời gọi network/storage ngoài CDN `three@0.165.0` trong `importmap`.
+2. **Bảo toàn 100% bố cục & địa danh:** Giữ nguyên toàn bộ tọa độ và hình học của **16/16 địa danh**, `3` cây cầu parabol (`SouthBridge`, `CentralBridge`, `NorthStoneBridge`), `>= 85` (`~100`) công trình kiến trúc pastel Địa Trung Hải trong `GeometryBatcher`, hệ đi bộ `Orbit ↔ Walk` bám cao độ `getWalkableHeight(x, z)`, `6` điểm dừng (`LANDMARK_PRESETS[0..5]`), `8` ô tô chạy vòng lặp, `34` người đi bộ và `4` khung giờ ánh sáng (`morning`, `afternoon`, `sunset`, `night`).
+3. **Tương thích ngược hợp đồng kiểm định:** Giữ nguyên 100% các khóa gốc của `window.__SCENE_STATS__` (bao gồm cả 16 cờ boolean gắn trên mảng `landmarks`), `window.__TELEPORT_TO__`, `window.__SET_MODE__` và `window.__SET_TIME_OF_DAY__`.
+
+### 10.2. Kiến trúc Module Mới & Module Nâng cấp trong `src/`
+```text
+riverside-town-3d/src/
+├── config/
+│   ├── constants.js                  [NÂNG CẤP] Thêm ANIME_PALETTE, ANIME_LIGHT_TINTS (4 khung giờ), cấu hình cỏ/sóng/LOD
+│   └── layoutData.js                 [GIỮ NGUYÊN] Tọa độ 16 địa danh, sông, 3 cầu, vườn rau, đường vành đai
+├── systems/
+│   ├── animeAir.js                   [MỚI #2.1] ANIME_UNIFORMS dùng chung, hexToLinearVec3(), COMMON & FRAG GLSL, hàm dirtPath/mask đồng bộ JS↔GLSL
+│   ├── lighting.js                   [NÂNG CẤP #2.1] Đồng bộ ANIME_UNIFORMS theo 4 khung giờ, Sky Dome mây tích FBM trôi động, quầng nắng nhẹ
+│   ├── textures.js                   [NÂNG CẤP #2.1] Bổ sung inject sóng mọc uWave (onBeforeCompile) cho vật liệu kiến trúc batchedGroup
+│   ├── batcher.js / controls.js / navigation.js [GIỮ NGUYÊN]
+├── world/
+│   ├── terrain.js                    [NÂNG CẤP #2.2] ShaderMaterial địa hình vẽ tay 2 tông cỏ + lối mòn đất mép nham nhở + vườn nho + sóng uWave
+│   ├── animeGrassAndFlowers.js       [MỚI #2.2/#2.4] Thảm cỏ góc vàng InstancedBufferGeometry uốn gió t², hoa dại 3 màu, bụi cây cụm lá, nấm nhỏ, mask loại trừ 6 lớp
+│   ├── foliageAndProps.js            [NÂNG CẤP #2.3] Cây anime 11-cụm lá aClusterNormal (xanh + >=12 cây vàng thu #C9A227), liễu rủ anime ven sông, LOD rừng đồi xa r>165m
+│   ├── animeRocksAndDistantHills.js  [MỚI #2.3/#2.4] Đá tảng Icosahedron gọt mặt phẳng + flake 3 tần số + vết nứt + rêu hướng lên; 3 lớp dãy núi xa mờ sương
+│   ├── animeParticles.js             [MỚI #2.4] Hệ hạt giải tích GPU (drag=1.3, g=-5.5): sao 4 cánh phép thuật + lá bay + quầng sáng mềm không cháy trắng
+│   ├── river.js / bridges.js / plaza.js / clockTowerMarket.js / heroBuildings.js / townBlocks.js / gardenAndRoads.js
+│                                     [NÂNG CẤP NHẸ #2.4] Đồng bộ thời gian đóng băng ?t và cắt sóng uWave trên mặt nước sông
+├── ui/
+│   └── hud.js                        [NÂNG CẤP #2.4] Thêm nút "Sóng mọc" (phím G) phát lại hiệu ứng uWave + badge trạng thái khi ?t đang đóng băng
+└── main.js                           [NÂNG CẤP #2.1-#2.5] Đọc ?t=<seconds>, vòng đời uWave, window.__TRIGGER_WAVE__, window.__CHECK_EXCLUSION_ZONES__, mở rộng __SCENE_STATS__.animeUpgrade
+```
+
+### 10.3. Bảng Giao diện Export Chuẩn cho Các Module Mới
+
+| Module | Hàm / Hằng số export bắt buộc | Đầu vào | Đầu ra |
+| :--- | :--- | :--- | :--- |
+| `src/systems/animeAir.js` | `ANIME_UNIFORMS`, `WAVE_CONFIG`, `hexToLinearVec3(hex)`, `COMMON`, `FRAG`, `dirtPathDistJS(x, z)`, `patchMaterialWithWave(mat)` | Tham số tọa độ hoặc `THREE.Material` | Uniform object chia sẻ, chuỗi GLSL chuẩn và hàm khoảng cách đường mòn đồng bộ JS↔GLSL |
+| `src/world/animeGrassAndFlowers.js` | `buildAnimeGrassAndEcosystem(scene, deps)` | `{ riverSystem, terrainSystem, bridgesSystem, roadCurve, placedFootprints, qualityTier }` | `{ grassClumpCount, wildflowerCount, bushCount, mushroomCount, instancedMeshCount, checkExclusions(), setQualityTier(tier) }` |
+| `src/world/animeRocksAndDistantHills.js` | `buildAnimeRocksAndDistantHills(scene, deps)` | `{ riverSystem, terrainSystem, bridgesSystem, roadCurve, placedFootprints }` | `{ mossyBoulderCount, distantMountainLayerCount, boulderPositions, instancedMeshCount, checkExclusions() }` |
+| `src/world/animeParticles.js` | `buildAnimeParticles(scene, deps)` | `{ goldenTreePositions, plazaCenter }` | `{ analyticParticleCount, softGlowEnabled, update(elapsed) }` |
+
+---
+
+## 11. Đặc tả Toán học & GLSL Chuẩn (`src/systems/animeAir.js` & Shaders)
+
+### 11.1. Uniform Dùng chung (`ANIME_UNIFORMS`)
+Mọi `ShaderMaterial` mới đều nhận tham chiếu trực tiếp cùng một bảng uniform (tránh cập nhật lặp nhiều nơi, `0` cấp phát mỗi frame):
+
+```js
+export const WAVE_CONFIG = {
+  origin: [0, 0, 0],     // Tâm Đài phun nước Quảng trường Tròn
+  speed: 110.0,          // m/s — mở trọn khu thị trấn (165m) trong 1.5s, toàn đồi núi (460m) trong 4.2s
+  maxRadius: 600.0,      // >= bán kính địa hình (500m) + lề an toàn; uWave >= maxRadius coi như hoàn tất 100%
+  glowBandWidth: 4.5,    // Bề rộng dải sáng xanh-vàng tại mặt sóng đang lan (m)
+};
+
+export const ANIME_UNIFORMS = {
+  uTime:          { value: 0.0 },
+  uWave:          { value: 600.0 },                          // Khi mở trang thường có thể chạy 0 -> 600; khi ?t=8 nhận min(600, t*110) = 600
+  uWaveMax:       { value: WAVE_CONFIG.maxRadius },
+  uWaveOrigin:    { value: new THREE.Vector3(0, 0, 0) },
+  uWaveGlowColor: { value: new THREE.Color(0.55, 1.0, 0.28) },
+  uSun:           { value: new THREE.Vector3(-0.60, 0.70, 0.38).normalize() },
+  uShade:         { value: new THREE.Color(0.24, 0.35, 0.56) }, // Linear RGB: bóng tối pha xanh lam
+  uSunTint:       { value: new THREE.Color(1.15, 1.07, 0.90) }, // Linear RGB: nắng ấm Địa Trung Hải
+  uFogColor:      { value: new THREE.Color(0xd9d7ce) },
+  uFogDensity:    { value: 0.00145 },
+  uNightFactor:   { value: 0.0 },
+};
+```
+
+### 11.2. Luật cứng GLSL & Không gian Màu (Hard GLSL Invariants)
+Mọi shader trong dự án phải tuân thủ nghiêm ngặt 4 luật cứng sau; bất kỳ vi phạm nào đều là lỗi chặn review PR:
+1. **`discard` chỉ hợp lệ trong `FRAG`, cấm tuyệt đối trong `COMMON`:**
+   - `COMMON` chỉ chứa khai báo uniform và các hàm thuần toán (`hash1`, `noise2`, `cel`, `sunlit`, `dirtPathDist`). Vertex shader **chỉ** ghép `COMMON`.
+   - `FRAG = COMMON + ...` chứa hàm `finish(vec3 col, vec3 w)` có lệnh `if (uWave < uWaveMax - 0.5 && d > uWave) discard;`. Chỉ fragment shader mới ghép `FRAG`.
+2. **Chuyển đổi màu Linear & kết thúc bằng `#include <colorspace_fragment>`:**
+   - Không viết trực tiếp giá trị sRGB thô vào shader cho màu sơn. Mọi mã hex từ bảng màu phải đi qua `hexToLinearVec3(hex)`:
+     ```js
+     export function hexToLinearVec3(hex) {
+       const c = new THREE.Color(hex); // Three.js r165 tự chuyển hex sRGB -> Linear RGB
+       return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`;
+     }
+     ```
+   - Mọi `ShaderMaterial` mới (trời, đất, cỏ, cây, lá, đá, hoa, núi xa, hạt) **bắt buộc** kết thúc `fragmentShader` bằng `#include <colorspace_fragment>` (và hỗ trợ `#include <tonemapping_fragment>` hoặc giữ luminance peak `<= 1.08` để không cháy trắng).
+3. **Đồng bộ hàm đường mòn & mask giữa JS và GLSL:**
+   - Các tuyến lối mòn đất vẽ tay (`dirtPathDist(vec2 xz)` trong `COMMON` và `dirtPathDistJS(x, z)` trong `animeAir.js`) dùng **cùng 1 công thức giải tích & cùng bộ hằng số** (ví dụ lối mòn ven bờ sông Bắc từ `(-44, -125)` lên `(-22, -210)` với `pathX_north(z) = -33.0 + sin(z * 0.045) * 9.0` và lối mòn dạo sườn đồi Tây-Nam từ `(-74, 118)` tới `(-128, 195)` với `pathX_south(z) = -102.0 + sin(z * 0.05) * 8.0`). Thay đổi bất kỳ tham số nào ở JS bắt buộc sửa tương ứng ở GLSL trong cùng commit.
+4. **Không lỗi biên dịch im lặng (`shaderErrorCount === 0`):**
+   - Sau khi compile lần đầu (`renderer.compile(scene, camera)` hoặc sau frame 1), không được xuất hiện bất kỳ lỗi GLSL/WebGL nào trong console (`gl.getError() === 0`).
+
+### 11.3. Công thức GLSL Cốt lõi (`COMMON` & `FRAG`)
+```glsl
+// --- COMMON (dùng được ở cả Vertex & Fragment Shader, KHÔNG chứa discard) ---
+uniform float uTime, uWave, uWaveMax, uFogDensity, uNightFactor;
+uniform vec3 uSun, uShade, uSunTint, uFogColor, uWaveOrigin, uWaveGlowColor;
+
+float hash1(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float noise2(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash1(i), hash1(i + vec2(1.0, 0.0)), f.x),
+    mix(hash1(i + vec2(0.0, 1.0)), hash1(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+
+// Đổ bóng hoạt hình: tích vô hướng n·L ép qua smoothstep(-0.15, 0.65)
+float cel(vec3 n) {
+  return smoothstep(-0.15, 0.65, dot(normalize(n), normalize(uSun)));
+}
+
+// Màu sơn x ánh sáng: vùng tối pha xanh lam uShade, vùng nắng pha ấm uSunTint
+vec3 sunlit(vec3 paint, float light) {
+  return paint * mix(uShade, uSunTint, light);
+}
+
+// --- FRAG (CHỈ dùng trong Fragment Shader) ---
+vec3 finish(vec3 col, vec3 w) {
+  float d = length(w.xz - uWaveOrigin.xz);
+  if (uWave < uWaveMax - 0.5 && d > uWave) discard;
+  float dist = length(w - cameraPosition);
+  float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
+  col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.92));
+  float waveEdge = smoothstep(4.5, 0.0, uWave - d) * step(uWave, uWaveMax - 0.5);
+  return col + uWaveGlowColor * waveEdge;
+}
+```
+
+---
+
+## 12. Đặc tả Kỹ thuật Từng Hệ thống Nâng cấp (`#2.1` → `#2.4`)
+
+### 12.1. `#2.1` — Ánh sáng Cel-Shading 4 Buổi & Vòm Trời Mây Tích FBM (`lighting.js`)
+- **Đồng bộ 4 khung giờ (`morning: 8.5`, `afternoon: 16.4`, `sunset: 19.3`, `night: 20.3`):**
+  Trong `lighting.js`, mỗi lần `setTimeOfDay()` chạy sẽ nội suy tuyến tính và ghi thẳng vào `ANIME_UNIFORMS`:
+
+  | Khung giờ (`hour`) | `uShade` (Linear RGB — bóng tối) | `uSunTint` (Linear RGB — nắng sáng) | Mây tích (`cloudColor`) | Đĩa nắng & quầng |
+  | :--- | :--- | :--- | :--- | :--- |
+  | **Sáng (`8.5`)** | `(0.22, 0.34, 0.58)` — lam trong mát | `(1.12, 1.08, 0.96)` — trắng vàng tươi | `(0.95, 0.97, 1.00)` | `uSunStrength = 1.0` |
+  | **Chiều vàng (`16.4`, Default)** | `(0.24, 0.33, 0.54)` — lam tím dịu | `(1.16, 1.06, 0.88)` — vàng mật Địa Trung Hải | `(0.97, 0.95, 0.93)` | `uSunStrength = 1.0` |
+  | **Hoàng hôn (`19.3`)** | `(0.22, 0.21, 0.42)` — chàm tím hoàng hôn | `(1.22, 0.72, 0.52)` — cam rực | `(0.96, 0.72, 0.58)` | `uSunStrength = 0.85` |
+  | **Đêm (`20.3–20.5`)** | `(0.09, 0.13, 0.26)` — xanh đêm sâu | `(0.34, 0.42, 0.62)` — ánh trăng lạnh | `(0.18, 0.24, 0.36)` | `uSunStrength = 0.15` |
+
+- **Vòm trời mây tích FBM trôi động (`AtmosphericSkyDome`):**
+  - Hình học: `SphereGeometry(960, 32, 20)` (`BackSide`, `depthWrite: false`, đủ lớn bao trọn cả 3 lớp núi xa ở `r <= 820m`).
+  - Công thức nền trời tuyến tính chuẩn `video-specs.md` nội suy theo `uNightFactor` và màu khung giờ:
+    - Chuyển sắc đứng ban ngày: `mix(uSkyZenith, uSkyHorizonMid, exp(-up * 2.8))` (giá trị chuẩn ban ngày: zenith `(0.020, 0.225, 0.640)` → mid `(0.090, 0.470, 0.870)` pha hòa màu khung giờ của `KEYFRAMES`).
+    - Sương chân trời: `mix(c, uSkyMist, exp(-up * 5.2) * 0.95)`.
+    - Quầng nắng mềm: `mix(c, uSunHaloColor, pow(toward, 7.0) * 0.40 * uSunStrength)` (ban ngày `uSunHaloColor = vec3(1.02, 0.99, 0.88)`).
+    - Đĩa nắng: `mix(c, vec3(2.4, 2.15, 1.75), smoothstep(0.9993, 0.9996, toward) * uSunStrength)` (cân chỉnh cường độ không gây cháy trắng dưới `ACESFilmicToneMapping`).
+  - **Mây tích 3 tần số FBM trôi động:**
+    ```glsl
+    vec2 q = d.xz / (up + 0.25) * 2.2 + vec2(uTime * 0.010, uTime * 0.004);
+    float f = noise2(q) * 0.55 + noise2(q * 2.7) * 0.30 + noise2(q * 7.0) * 0.15;
+    float cloudMask = smoothstep(0.55, 0.72, f) * smoothstep(0.02, 0.16, d.y);
+    c = mix(c, uCloudColor, cloudMask * (1.0 - uNightFactor * 0.55));
+    ```
+  - Đồng bộ sóng mọc `uWave`: khi `uWave < uWaveMax`, nền trời hiện dần từ tối `vec3(0.012)` lên đầy đủ bằng `smoothstep(30.0, 260.0, uWave)`.
+
+### 12.2. `#2.2` — Địa hình Vẽ tay & Thảm Cỏ Khóm Góc Vàng (`terrain.js` & `animeGrassAndFlowers.js`)
+
+#### A. Shader Địa hình Vẽ tay (`terrain.js`)
+- Giữ nguyên lưới `PlaneGeometry(1000, 1000, 144, 144)` và hàm cao độ `getTerrainHeight(x, z)` (không đổi cao độ dù `0.01m` để bảo toàn 100% `getWalkableHeight` và chân công trình).
+- Chuyển vật liệu `ValleyTerrain` sang `ShaderMaterial` dùng chung `ANIME_UNIFORMS` + thuộc tính `attribute vec4 aZoneMask` (tính sẵn 1 lần khi build lưới: `x = townCobbleWeight`, `y = vineyardStripeWeight`, `z = riverbedWeight`, `w = elevForestWeight`):
+  - **Cỏ 2 tông vẽ tay:**
+    ```glsl
+    float tone = noise2(w.xz * 0.6) * 0.6 + noise2(w.xz * 2.3) * 0.4;
+    vec3 green = mix(HEX_GRASS_DARK, HEX_GRASS_LIGHT, smoothstep(0.28, 0.72, tone));
+    // HEX_GRASS_DARK = #6CAD42, HEX_GRASS_LIGHT = #AAD152
+    ```
+  - **Đất lối mòn mép nham nhở tự nhiên:**
+    ```glsl
+    vec3 earth = mix(HEX_EARTH_DARK, HEX_EARTH_LIGHT, noise2(w.xz * 1.4));
+    // HEX_EARTH_DARK = #DAC388, HEX_EARTH_LIGHT = #ECDAA2
+    float pathDist = dirtPathDist(w.xz);
+    float soil = 1.0 - smoothstep(1.8, 3.4, pathDist + (noise2(w.xz * 0.9) - 0.5) * 2.0);
+    vec3 groundPaint = mix(green, earth, soil);
+    ```
+  - Pha trộn `aZoneMask`: giữ nền đá vôi ấm `#D2C4AA` trong lõi phố (`aZoneMask.x`), sọc ruộng bậc thang vườn nho `#85A353`/`#465436` trên sườn đồi `r ∈ [165, 375]` (`aZoneMask.y`), đáy sông rêu tối `#2C3627` (`aZoneMask.z`), và tán rừng sẫm trên đỉnh núi (`aZoneMask.w`).
+  - Kết xuất cuối: `gl_FragColor = vec4(finish(sunlit(finalPaint, cel(vNormal)), w), 1.0); #include <colorspace_fragment>`.
+
+#### B. Thảm Cỏ Khóm Góc Vàng (`animeGrassAndFlowers.js`)
+- **Hình học 1 khóm cỏ (`InstancedBufferGeometry`):**
+  - `blades = 5` lá/khóm (tối ưu ngân sách tam giác), `rows = 3` tầng/lá (`5` tam giác/lá → `25` tam giác/khóm), bán kính khóm `wide = 0.28 m`.
+  - Phân bố **góc vàng** cho lá thứ `b ∈ [0, blades - 1]`:
+    $$a = b \cdot 2.399 + 0.4 \quad (\text{rad}), \qquad r = \text{wide} \cdot \sqrt{\frac{b + 0.35}{\text{blades}}}$$
+  - Mỗi lá là dải tam giác: hàng `i = 0..rows-1` có 2 đỉnh `s ∈ {-1, +1}`, hàng chóp `i = rows` có 1 đỉnh `s = 0`; `position = (s, i / rows, 0)`, `aRoot = (cos(a)*r, a, sin(a)*r)`.
+- **Phân bố khóm trên lưới jitter & Mask loại trừ 6 lớp (Bắt buộc):**
+  - Vùng phủ ưu tiên: hành lang xanh quanh thị trấn (`r ∈ [27.0 m, 185.0 m]`), công viên ven sông, rìa vườn rau, dải xanh quanh đường vành đai và chân đồi mặt tiền trong góc nhìn Flycam/Walk (`z ∈ [-170, 150]`, `x ∈ [-170, 155]`).
+  - Tọa độ khóm trên lưới có độ lệch ngẫu nhiên (chống lộ ô lưới):
+    $$x = ((k \bmod \text{side}) + \text{rnd}()) \cdot \text{cell} - \text{halfSize}, \quad z = (\lfloor k / \text{side} \rfloor + \text{rnd}()) \cdot \text{cell} - \text{halfSize}$$
+  - Mỗi khóm lưu `iData = (x, z, rotY, scaleH)` với `rotY = rnd() * 2π`, `scaleH = 0.65 + rnd() * 0.70`, và `iBaseY = terrainSystem.getTerrainHeight(x, z)`.
+  - **Số lượng khóm mục tiêu:**
+    - **Desktop (`qualityTier = 'desktop'`):** `4,500 .. 5,200` khóm (đạt chắc chắn cổng `G5.2`: `grassClumpCount >= 4000`, tổng `~115,000–130,000` triangles, chia thành `1` hoặc `4` chunk không gian theo góc phần tư `XZ` với `boundingSphere` chính xác để frustum-cull hiệu quả ở góc nhìn cận!).
+    - **Mobile (`qualityTier = 'mobile'`, khi `innerWidth < 768`):** tự động co `instanceCount` còn `~55%` (`~2,600` khóm) bằng `geo.instanceCount = activeCount` (không cấp phát lại buffer!).
+  - **6 lớp loại trừ cứng (áp dụng trên CPU trước khi đẩy vào `iData`):**
+    1. **Lòng sông & kè đá:** `riverSystem.queryRiver(x, z).bankDist < 1.8` → loại bỏ.
+    2. **Quảng trường Tròn:** `Math.hypot(x, z) < 26.8` → loại bỏ (bảo đảm `0` khóm trong `r < 25.5m` của `G5.3`).
+    3. **Khán đài bán nguyệt 7 bậc:** `r ∈ [25.5, 41.8]` và `theta ∈ [-114°, +22°]` → loại bỏ.
+    4. **Mặt sàn & mố 3 cây cầu:** `bridgesSystem.queryBridges(x, z).onBridge` (kiểm tra thêm lề `±1.5m`) → loại bỏ.
+    5. **Đường nhựa vành đai & lối mòn đất:** khoảng cách tới `roadCurve` `< 4.6 m` HOẶC `dirtPathDistJS(x, z) < 3.0 m` → loại bỏ.
+    6. **Công trình, Chợ Dù & Vườn Rau:** chạm bất kỳ `placedFootprints` (pad `+1.2m`), `CLOCK_TOWER_SPEC`, `MINT_PAVILION_SPEC`, hộp `UmbrellaMarket` (`x ∈ [-35.5, -13.5], z ∈ [9.0, 25.5]`), hộp `GARDEN_SPEC` (`|x + 48| < 20.5 && |z - 98| < 18.5`) → loại bỏ.
+- **Gió uốn bậc hai `t²` & tô bóng cỏ:**
+  ```glsl
+  // Vertex Shader
+  t = position.y;
+  float a = aRoot.y + iData.z;
+  float h = 0.62 * iData.w;
+  vec3 p = vec3(aRoot.x, 0.0, aRoot.z) + vec3(-sin(a), 0.0, cos(a)) * position.x * 0.042 * (1.0 - t);
+  p += vec3(cos(a), 0.0, sin(a)) * t * t * 0.25;
+  p.y = iBaseY + t * h;
+  p.xz += iData.xy;
+  vec2 push = vec2(noise2(iData.xy * 0.15 + uTime * 0.6), noise2(iData.yx * 0.15 + uTime * 0.5)) - 0.5;
+  p += vec3(push.x, 0.0, push.y) * t * t * h;
+  w = p;
+
+  // Fragment Shader
+  vec3 paint = mix(HEX_GRASS_ROOT, HEX_GRASS_TIP, t); // #4B8033 -> #AAD152
+  gl_FragColor = vec4(finish(sunlit(paint, 0.55 + 0.45 * t), w), 1.0);
+  #include <colorspace_fragment>
+  ```
+
+### 12.3. `#2.3` — Cây Anime 11 Cụm Lá (`aClusterNormal`), Cây Vàng Thu & Đá Tảng Gọt Phủ Rêu
+
+#### A. Cây Anime 11 Cụm Lá & Hệ LOD 2 Tầng (`foliageAndProps.js`)
+- **Phân tầng LOD theo khoảng cách từ tâm thị trấn `(0, 0, 0)`:**
+  1. **Tầng Gần & Trung cảnh (`r <= 165.0 m`, khoảng `60–75` cây trong thị trấn, quảng trường, công viên, ven đường):** Dựng bằng **Cây Anime 11 Cụm Lá**:
+     - **Thân & 4 cành phân nhánh (gộp thành 1 `BufferGeometry` mẫu → 1 `InstancedMesh` duy nhất):**
+       - Thân chính: hình trụ 8 cạnh từ `(0, 0, 0)` lên `(0, 3.0, 0)`, bán kính gốc `r0 = 0.40`, cổ thân `r1 = 0.31`.
+       - 4 cành phân nhánh: từ `(0, 3.0, 0)` tới 4 cụm `[CLUSTERS[0], CLUSTERS[1], CLUSTERS[3], CLUSTERS[5]]`, bán kính `r0 = 0.26 → r1 = 0.08`.
+       - Shader vỏ cây vân dọc: `paint = mix(#6E5A48, #9E866B, step(0.55, noise2(vec2(atan(n.x, n.z) * 7.0, w.y * 0.8))))`, chiếu qua `finish(sunlit(paint, cel(n)), w)`.
+     - **Tán 11 cụm `CLUSTERS` chuẩn (`video-specs.md`):**
+       ```js
+       const CLUSTERS = [
+         [ 0.10, 5.70,  0.00, 2.00, 1.55],
+         [ 2.35, 4.85,  0.35, 1.55, 1.08],
+         [ 1.00, 4.70,  2.15, 1.50, 1.00],
+         [-1.45, 4.95,  1.85, 1.45, 1.10],
+         [-2.50, 4.75, -0.35, 1.55, 1.02],
+         [-0.95, 5.00, -2.20, 1.45, 1.10],
+         [ 1.45, 4.80, -1.90, 1.50, 1.05],
+         [ 1.20, 6.55,  0.95, 1.35, 1.10],
+         [-1.25, 6.60,  0.55, 1.40, 1.15],
+         [ 0.15, 6.50, -1.30, 1.35, 1.05],
+         [ 0.05, 7.35,  0.05, 1.30, 0.95],
+       ];
+       ```
+     - **Toàn bộ lá của tất cả cây 11-cụm vẽ trong `1 InstancedMesh` duy nhất:**
+       - Hình học lá: `PlaneGeometry(0.76, 0.94)` (`DoubleSide`), cắt hình chiếc lá ở fragment shader: `if (abs(vUv.x - 0.5) * 2.0 > sin(vUv.y * 3.14159) * 0.85) discard;`.
+       - Mật độ: `16–18` lá/cụm × `11` cụm = `176–198` lá/cây → tổng `~12,000–14,000` lá (`~24,000–28,000` triangles, `1` draw call!).
+       - **Pháp tuyến giả hướng tâm cụm (`aClusterNormal`):** Với mỗi lá trong cụm, vector hướng từ tâm cụm ra vị trí lá `d = (s*cos(a), u, s*sin(a))` được xoay theo `treeYaw` của cây chứa nó và ghi vào `InstancedBufferAttribute('aClusterNormal', 3)`. Trong vertex shader dùng trực tiếp `vNormal = normalize(aClusterNormal)` (KHÔNG nhân với góc xoay ngẫu nhiên của tấm lá) → cả cụm lá được chiếu sáng mượt như một khối cầu mềm, hoàn toàn hết nhiễu lốm đốm!
+       - **Điểm nhấn Cây Vàng Thu (`goldenTreeCount >= 12`, chuẩn `14–16` cây):** Phân bổ có chủ ý tại các điểm nhấn thị giác (cạnh khán đài Đông-Bắc, lối vào Chợ Dù, đầu Cầu Trung tâm, công viên bờ Tây đối diện Tháp Đôi, rìa vườn rau Nam), gắn màu lá qua `aLeafTint` (`#C9A227` / `#D6AF30`), các cây xanh còn lại dùng `#5E9E37` pha biến thiên nhẹ `#529232`–`#6DAC3E`.
+       - Gió lá nhẹ: vertex shader cộng dịch chuyển nhỏ `sin(uTime * 1.8 + w.x * 0.5 + w.z * 0.4) * 0.06` ở phần đỉnh lá (`vUv.y`).
+  2. **Liễu rủ Anime ven sông (`~76` cây):** Thân phân nhánh nhẹ (`1 InstancedMesh`, vỏ `#6E5A48/#9E866B`) + tán rủ anime với `aClusterNormal` hướng tâm tán, màu xanh liễu cel-shaded `#5C7E42`/`#7BA052` và đung đưa nhẹ theo `uTime` (`1 InstancedMesh`).
+  3. **Tầng Xa (`r > 165.0 m`, `~295` cây rừng đồi vườn nho):** Giữ nguyên LOD `InstancedMesh` thân trụ + tán `IcosahedronGeometry(2.3, 1)` (`castShadow = false`) nhưng chuyển vật liệu sang `ShaderMaterial` cel-shading dùng chung `ANIME_UNIFORMS` (`sunlit(vColor, cel(vNormal))` + `finish`) để rừng đồi hòa hợp tuyệt đối với phong cách anime và sóng `uWave`.
+
+#### B. Đá Tảng Gọt Mặt Phẳng + Flake 3 Tần số + Vết Nứt + Rêu Hướng Lên (`animeRocksAndDistantHills.js`)
+- **Số lượng bắt buộc:** `mossyBoulderCount >= 35` (chuẩn `40–48` tảng đá rải theo cụm tự nhiên 1 đá lớn + 1–2 đá con dọc bờ sông ngoài kè, rìa công viên, chân đồi, cạnh gốc cây lớn và lối mòn đất; không bao giờ đặt trên sông, Quảng trường Tròn `r < 25.5m`, mặt cầu, đường nhựa hay trong tòa nhà).
+- **Hình học 4 biến thể đá gọt (dùng `InstancedMesh` theo 4 mẫu để giảm draw call & tam giác):**
+  - Biến thể Hero (10–12 tảng tiền cảnh gần đường đi/quảng trường/bờ sông): `IcosahedronGeometry(1, 3)` (`1,280` tris/tảng).
+  - Biến thể Trung cảnh (30–36 tảng còn lại): `IcosahedronGeometry(1, 2)` (`320` tris/tảng).
+  - **Thuật toán gọt mặt phẳng (`planes`) & bong lớp (`flakes`):**
+    1. Gọt đỉnh bằng 5–6 mặt phẳng cắt `(n_k, d_k)` chuẩn từ `rocks.ts` & `video-specs.md`: ví dụ `(-0.97, 0.24, 0.08, 0.80)`, `(0, 1, 0, 0.62)`, `(0.70, 0.30, 0.65, 0.75)`, `(0.20, 0.40, -0.90, 0.80)`, `(0.90, 0.10, -0.40, 0.85)`:
+       ```js
+       const over = v.dot(u) - d;
+       if (over > 0) v.addScaledVector(u, -over);
+       ```
+    2. **Bong lớp đá 3 tần số (`flakes` theo `video-specs.md`):** Hàm `flakes(x, y, fx, fy)` tính tại 3 cặp tần số `(4, 6)`, `(9, 15)`, `(19, 34)` tạo bậc gọt sắc cạnh:
+       ```js
+       d -= 0.200 * s * (flakeHigh - 0.10);
+       d -= 0.060 * s * (flakeHigh - 0.10) * flakeDetail;
+       ```
+    3. Kéo tỉ lệ khối đá `(1.38, 0.90, 1.10)` cho khối chính (và `(0.93, 0.64, 0.88)` / `(0.80, 0.35, 0.75)` cho đá phụ), gọi `computeVertexNormals()`.
+- **Shader Đá, Vết Nứt & Rêu Mặt Hướng Lên:**
+  ```glsl
+  float k = noise2(w.xz * 2.0 + w.y);
+  vec3 stone = mix(HEX_STONE_DARK, HEX_STONE_LIGHT, k); // #9B9F9F -> #CDC3AD
+  // Vết nứt đá tuyến tính mảnh dựa trên ridge noise
+  float crackField = abs(noise2(w.xz * 4.5 + vec2(w.y * 2.2)) - 0.5);
+  float crack = 1.0 - smoothstep(0.015, 0.045, crackField);
+  stone = mix(stone, stone * 0.55, crack * 0.65);
+  // Rêu xanh chỉ bám trên bề mặt hướng lên trời
+  float look = normalize(vNormal).y * 0.7 + noise2(w.xz * 3.0) * 0.3;
+  float moss = smoothstep(0.46, 0.62, look);
+  vec3 mossCol = mix(HEX_MOSS_DARK, HEX_MOSS_LIGHT, k); // #4B8033 -> #88B64C
+  vec3 paint = mix(stone, mossCol, moss);
+  gl_FragColor = vec4(finish(sunlit(paint, cel(vNormal)), w), 1.0);
+  #include <colorspace_fragment>
+  ```
+
+### 12.4. `#2.4` — Sinh thái 3 Lớp (Gần–Giữa–Xa), Hệ Hạt Giải tích, Sóng Mọc `uWave` & Quầng Sáng Mềm
+
+#### A. Sinh thái 3 Lớp Gần–Giữa–Xa
+1. **Lớp Gần (trong cỏ, ven đá, gốc cây — `animeGrassAndFlowers.js`):**
+   - **Hoa dại 3 màu (`wildflowerCount >= 400`, chuẩn `480–600` bông):** Rải theo khóm nhỏ 6–14 bông xen giữa thảm cỏ và sát mép lối mòn đất (trừ 6 lớp loại trừ), dùng `1 InstancedMesh` chéo 2 quad (`4` tris/bông), `instanceColor` gồm 3 màu chủ đạo theo `tree.png`: trắng kem `#F6F2E4` (`50%`), vàng hoa cúc `#F2C94C` (`28%`), lam dịu `#7CAEE8` (`22%`), gió uốn đồng bộ theo `uTime` và `finish(..., w)`.
+   - **Bụi cây cụm lá (`bushCount >= 100`, chuẩn `110–140` bụi):** Đặt dưới gốc cây lớn, cạnh đá tảng và rìa đồi; dựng từ cụm 3 khối bán cầu gộp với `aClusterNormal` hướng tâm cụm (cel-shading `#4E8A35`–`#72AD42`), `1 InstancedMesh`.
+   - **Nấm nhỏ (`mushroomCount >= 50`, chuẩn `60–80` cây nấm):** Đặt thành cụm 2–4 cây sát chân đá rêu và gốc cây anime (mũ đỏ cam `#D65A38` hoặc kem `#E8D4B4` + thân trắng ngà `#EFE8D8`), `1 InstancedMesh` thân+mũ gộp (`~36` tris/nấm).
+2. **Lớp Giữa:** Toàn bộ thị trấn pastel Địa Trung Hải, 3 cầu, sông chữ S, cây anime 11 cụm, cây vàng thu, vườn rau và đồi bậc thang vườn nho (`r ∈ [0, 440 m]`).
+3. **Lớp Xa (`distantMountainLayerCount >= 3`, chuẩn `3` lớp dãy núi — `animeRocksAndDistantHills.js`):**
+   - 3 vành núi silhouette đồng tâm uốn lượn ngoài thung lũng (`r = 520 m`, `r = 640 m`, `r = 780 m`, cao độ đỉnh `95..185 m` ưu tiên phía Bắc/Tây-Bắc/Đông-Bắc trong tầm nhìn Flycam, giữ khe mở nhẹ tại thung lũng sông).
+   - Shader riêng hòa sương tầng bậc (`layerFog = 0.42`, `0.62`, `0.80` pha dần về `uFogColor` + `uSkyHorizon` theo độ cao và khung giờ, có hỗ trợ sóng `uWave`) tạo chiều sâu tranh nền anime nhiều lớp rõ rệt mà chỉ tốn `<= 3,600` triangles và `1–3` draw calls.
+
+#### B. Hệ Hạt Giải tích GPU (`animeParticles.js`)
+- **Tổng số hạt:** `analyticParticleCount >= 200` (chuẩn `260` hạt: `180` hạt sao 4 cánh phép thuật quanh Đài phun nước `(0, 1.8, 0)`, Chợ Dù `(-24, 1.5, 18)` và lối dạo ven sông + `80` hạt lá vàng/xanh bay chậm từ tán các cây vàng thu & cây lớn).
+- **Công thức giải tích không cộng dồn trạng thái (tua tới lui / đóng băng `?t=8` hoàn toàn chính xác):**
+  - Mỗi hạt lưu sẵn `aFrom = (x0, y0, z0, phaseOffset)` và `aGo = (vx0, vy0, vz0, life)`.
+  - Với lực cản `k = drag = 1.3` và trọng lực `g = -5.5` (cho hạt sao bùng nở) hoặc `drag = 1.3, g = -1.2` + dao động ngang sin (cho lá bay):
+    $$\text{age} = \text{mod}(uTime - aFrom.w,\; T_{\text{cycle}}), \qquad \text{decay} = e^{-k \cdot \text{age}}, \qquad q = \frac{1 - \text{decay}}{k}$$
+    $$\vec{p}(\text{age}) = \vec{x}_0 + \vec{v}_0 \cdot q + \left(0,\; g \cdot \frac{\text{age} - q}{k},\; 0\right)$$
+  - Fragment shader hạt sao 4 cánh (tránh cháy trắng, dùng `AdditiveBlending`, `depthWrite: false`):
+    ```glsl
+    vec2 c = abs(gl_PointCoord - 0.5);
+    float star = smoothstep(0.022, 0.0, c.x * c.y) * smoothstep(0.5, 0.0, c.x + c.y);
+    float halo = smoothstep(0.48, 0.0, length(c)) * 0.32; // quầng sáng mềm quanh lõi sao
+    vec3 col = mix(vec3(0.75, 1.0, 0.35), vec3(1.0, 0.92, 0.58), uNightFactor * 0.5);
+    gl_FragColor = vec4(col * (star + halo) * fade * 0.85, (star + halo) * fade);
+    #include <colorspace_fragment>
+    ```
+- **Hiệu ứng quầng sáng mềm không cháy trắng (`softGlowEnabled: true`):**
+  - Không dùng multi-pass `EffectComposer` + `UnrealBloomPass` nặng (tránh giảm FPS và phá ngân sách draw call trên GPU tích hợp / headless WebGL2).
+  - Thay vào đó, thực hiện **Soft Selective Halo** trực tiếp bằng additive shader nhẹ (`<= 2` draw calls): (1) quầng halo tích hợp ngay trong fragment shader hạt sao 4 cánh; (2) quầng nắng chân trời trong `AtmosphericSkyDome` (`pow(toward, 7.0)`); (3) vòng sáng lan nhẹ ở mép sóng `uWave` và hào quang mềm quanh đèn đường khi hoàng hôn/đêm (`nightFactor > 0.1`), đồng thời giữ `renderer.toneMapping = THREE.ACESFilmicToneMapping` với `exposure <= 1.06` bảo đảm không một vùng ảnh nào bị cháy trắng bệt (`clipped white`).
+
+#### C. Sóng Mọc Thế giới `uWave` & Điều khiển HUD
+- **Điểm phát sóng:** Tâm Đài phun nước Quảng trường Tròn `(0, 0, 0)`.
+- **Hành vi mặc định khi tải trang:**
+  - Nếu **có `?t=<seconds>`**: không tự chạy sóng theo thời gian thực; đặt `uTime = frozenTime`, `uWave = Math.min(WAVE_CONFIG.maxRadius, frozenTime * WAVE_CONFIG.speed)`. Tại `?t=8`, `uWave = 600.0` (đã mở trọn 100% cảnh).
+  - Nếu **không có `?t`** (chạy realtime): có thể khởi đầu ở `uWave = WAVE_CONFIG.maxRadius` (hoặc tùy chọn chạy intro `0 -> 600` trong `5.5s` nếu có `?wave=1`, mặc định mở sẵn toàn cảnh khi tải để không làm trễ chụp ảnh AC-04, và cung cấp **nút `"Sóng mọc"`** trên HUD + phím tắt **`G`** + API **`window.__TRIGGER_WAVE__()`** để kích hoạt sóng lan từ `0 → 600m` bất cứ lúc nào!).
+  - *Giải trình mặc định:* Khởi đầu `uWave = WAVE_CONFIG.maxRadius` ở tải trang bình thường (và `uWave = min(600, t * 110)` khi có `?t=<seconds>`) bảo đảm cả kiểm định gốc `G1`–`G4` (chụp ngay sau `ready === true`) lẫn `?t=8` (`G5.4`) đều thấy trọn 100% thị trấn, trong khi `window.__TRIGGER_WAVE__()` / nút HUD `"Sóng mọc"` / phím `G` cho phép phát lại trọn vẹn hiệu ứng sóng mọc lan từ `(0,0,0)` tới `100%` (`G5.5`).
+- **Phạm vi đồng bộ sóng:** Toàn bộ `ShaderMaterial` mới (`terrain`, `grass`, `flowers`, `bushes`, `mushrooms`, `trees`, `willows`, `rocks`, `distantHills`, `sky`) + mặt nước sông (`river.js`) + vật liệu kiến trúc trong `textures.js` (qua `patchMaterialWithWave` bằng `onBeforeCompile` chèn `uWave` clip/glow ở fragment shader) đều tham gia sóng mọc đồng bộ, nên khi phát sóng cả thị trấn mọc dần từ Đài phun nước ra tận dãy núi xa!
+
+---
+
+## 13. Cơ chế Đóng băng Thời gian Tất định (`?t=<seconds>`)
+
+Để kiểm định hồi quy hình ảnh (visual regression) và so sánh khung hình lặp lại chính xác (`G5.4`):
+1. **Phân tích URL trong `src/main.js`:**
+   ```js
+   const rawT = new URLSearchParams(window.location.search).get('t');
+   const parsedT = rawT !== null && rawT.trim() !== '' ? Number(rawT) : NaN;
+   const frozenTime = Number.isFinite(parsedT) ? Math.max(0, parsedT) : null;
+   ```
+2. **Hành vi khi `frozenTime !== null`:**
+   - Trong `animate()`: đặt `dt = 0`, `elapsedTotal = frozenTime`.
+   - `ANIME_UNIFORMS.uTime.value = frozenTime`.
+   - `ANIME_UNIFORMS.uWave.value = Math.min(WAVE_CONFIG.maxRadius, frozenTime * WAVE_CONFIG.speed)` (trừ khi vừa gọi `window.__TRIGGER_WAVE__({ startRadius })` để kiểm thử 1 bán kính cụ thể).
+   - **Tất định cho mọi đối tượng chuyển động:**
+     - `riverVisuals.update(frozenTime)`
+     - `plazaSystem.update(frozenTime)` (tia nước đài phun tính trực tiếp từ `frozenTime`)
+     - `gardenRoadsSystem`: khởi tạo vị trí xe 1 lần tại `elapsed = frozenTime` bằng hàm tất định `c.t = (c.t0 + frozenTime * c.speed * c.dir) mod 1`, trong loop truyền `dt = 0`.
+     - `foliageSystem`: khởi tạo vị trí người đi bộ 1 lần tại `elapsed = frozenTime`, trong loop truyền `dt = 0`.
+     - `animeParticles`: tính thuần giải tích trên GPU từ `uTime = frozenTime`.
+   - **Yêu cầu nghiệm thu (`G5.4`):** Tại `?t=8`, `window.__SCENE_STATS__.animeUpgrade.frozenTime === 8`, và chụp 2 ảnh canvas liên tiếp cách nhau `400 ms` phải cho `meanAbsRGBDiff < 0.5` (kỳ vọng `0.0`).
+
+---
+
+## 14. Mở rộng Hợp đồng Kiểm định Tự động (`v2.0.0`)
+
+### 14.1. Schema `window.__SCENE_STATS__.animeUpgrade`
+Giữ nguyên 100% toàn bộ khóa `v1.0.0` (Mục 7.1) và bổ sung khóa con `animeUpgrade`:
+
+```ts
+interface AnimeUpgradeStats {
+  version: '2.0.0';
+  celShadingEnabled: boolean;        // true
+  proceduralClouds: boolean;         // true (G5.2)
+  grassClumpCount: number;           // >= 4000 trên desktop (G5.2)
+  wildflowerCount: number;           // >= 400 (G5.2)
+  bushCount: number;                 // >= 100
+  mushroomCount: number;             // >= 50
+  animeClusterTreeCount: number;     // >= 55 (cây 11-cụm aClusterNormal trong r <= 165m)
+  goldenTreeCount: number;           // >= 12 (cây vàng thu #C9A227 — G5.2)
+  mossyBoulderCount: number;         // >= 35 (đá gọt mặt phủ rêu — G5.2)
+  distantMountainLayerCount: number; // >= 3 (lớp dãy núi xa mờ sương — G5.2)
+  analyticParticleCount: number;     // >= 200 (hạt sao 4 cánh + lá bay giải tích — G5.2)
+  softGlowEnabled: boolean;          // true
+  waveRadius: number;                // giá trị hiện tại của uWave (0..600)
+  waveMax: number;                   // 600.0
+  waveActive: boolean;               // true khi uWave < uWaveMax - 0.5
+  waveProgress: number;              // clamp(waveRadius / waveMax, 0, 1)
+  frozenTime: number | null;         // null nếu realtime; số >= 0 nếu mở với ?t=<seconds>
+  qualityTier: 'desktop' | 'mobile'; // tier mật độ hiện hành
+  shaderErrorCount: number;          // bắt buộc === 0 (G5.1)
+}
+```
+
+### 14.2. Các Hàm Điều khiển Kiểm định Mới trên `window`
+1. **`window.__TRIGGER_WAVE__(options?)`** *(Bắt buộc cho `G5.5`)*:
+   - Tham số tùy chọn: `options?: { startRadius?: number, speed?: number, instantComplete?: boolean }`.
+   - Hành vi:
+     - Nếu `options?.instantComplete === true`: đặt `uWave = WAVE_CONFIG.maxRadius`, `waveActive = false`, render 1 frame & cập nhật telemetry.
+     - Ngược lại: đặt `uWave = options?.startRadius ?? 0.0`, đặt tốc độ `options?.speed ?? WAVE_CONFIG.speed`, đánh dấu `waveActive = true` (cho phép sóng chạy mượt từ `startRadius` → `600.0` ngay cả khi đang realtime; nếu đang ở chế độ `frozenTime` mà có truyền `startRadius`, giữ đúng `uWave = startRadius` và render 1 frame để chụp kiểm chứng mặt sóng!).
+     - Trả về `{ ok: true, waveRadius, waveMax, waveActive, waveProgress }`.
+2. **`window.__CHECK_EXCLUSION_ZONES__()`** *(Bắt buộc cho `G5.3`)*:
+   - Quét toàn bộ tọa độ thực tế đã sinh của thảm cỏ (`grassClumpCount`) và đá tảng (`mossyBoulderCount`) đối chiếu với `riverSystem`, bán kính Quảng trường Tròn `r < 25.5 m` và `bridgesSystem`.
+   - Trả về:
+     ```ts
+     {
+       ok: boolean,               // true khi tất cả violation === 0
+       riverViolations: number,   // số cỏ/đá có bankDist < 0.8m
+       plazaViolations: number,   // số cỏ/đá có hypot(x, z) < 25.5m
+       bridgeViolations: number,  // số cỏ/đá rơi vào OBB sàn 3 cây cầu
+       checkedGrassCount: number,
+       checkedBoulderCount: number
+     }
+     ```
+
+---
+
+## 15. Ngân sách Hiệu năng Mở rộng & Tối ưu WebGL (Cho `Perf Demon` — `#2.5`)
+
+### 15.1. Phân bổ Ngân sách Tam giác & Draw Calls (Worst-case Preset `0` — Desktop `1280×720`)
+
+| Thành phần | Draw Calls mục tiêu | Tam giác ước tính (max) | Chiến lược tối ưu bắt buộc |
+| :--- | :---: | :---: | :--- |
+| Kiến trúc `batchedGroup` + Cầu + Đường + Quảng trường + Sông + Xe + Người + Đèn (`v1.0.0`) | `28–36` | `~68,000` | Giữ nguyên `GeometryBatcher` & `InstancedMesh` hiện có; không tạo thêm `PointLight`. |
+| Địa hình vẽ tay (`144×144`) + Vòm trời mây FBM | `2` | `~43,000` | 1 `ShaderMaterial` địa hình + 1 `ShaderMaterial` trời (`depthWrite: false`). |
+| Thảm cỏ khóm góc vàng (`4,500–5,200` khóm, `5` lá × `rows=3` = `25` tris/khóm) | `1–4` | `~125,000` | `InstancedBufferGeometry`, tối đa `4` chunk không gian cho frustum culling; `castShadow = false`; mobile giảm còn `~55%`. |
+| Cây Anime 11-cụm (`60–70` cây trong `r <= 165m`) + Liễu rủ (`76`) + Rừng đồi LOD (`295`) | `6` | `~64,000` | **Gộp toàn bộ lá 11-cụm vào 1 `InstancedMesh`**, thân+cành vào 1 `InstancedMesh`; cây đồi `r > 165m` dùng LOD `detail=1` và `castShadow = false`. |
+| Đá tảng gọt mặt phủ rêu (`40–48` tảng, `4` biến thể) | `4` | `~21,000` | 10–12 đá Hero `detail=3` + 30–36 đá phụ `detail=2`; flake 3 tần số & rêu/nứt trên shader, không dùng `detail=5`. |
+| Hoa dại (`>= 450`) + Bụi cây (`~120`) + Nấm (`~70`) | `3` | `~8,500` | Mỗi loại đúng `1 InstancedMesh`, `castShadow = false`. |
+| 3 Lớp dãy núi xa + Hệ hạt giải tích (sao 4 cánh + lá bay) | `3–5` | `~3,600` | 3 vành núi low-poly (`~1,200` tris/vành) + 2 `THREE.Points` giải tích GPU (`0` tris). |
+| **TỔNG CỘNG (Desktop Preset `0`)** | **`47–60` (`<= 65` Target / `<= 180` Gate)** | **`~333,100` max (mục tiêu `<= 295,000` / Gate `<= 350,000`)** | **Đạt chắc chắn mọi cổng `G5.6` với biên an toàn cao.** |
+
+### 15.2. Quy tắc Hiệu năng & Kiểm định Rò rỉ VRAM (Bắt buộc)
+1. **Zero Per-Frame Heap Allocation:** Tuyệt đối không khởi tạo `new THREE.Vector3()`, `new THREE.Matrix4()`, `new THREE.Color()`, mảng hay object tạm trong `requestAnimationFrame`.
+2. **Co giãn Mobile Responsive:** Khi `window.innerWidth < 768` (hoặc cảm ứng màn nhỏ), tự động đặt `renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))`, giảm `grassClumpCount` còn `~55%` bằng `instanceCount` (không tạo lại geometry) và duy trì `fps >= 30`.
+3. **Stress Test 20 Chu kỳ — `0%` Rò rỉ VRAM:** Thực thi kịch bản chạy liên tiếp **20 chu kỳ** (mỗi chu kỳ quay qua `window.__TELEPORT_TO__(0..5)` + đổi 4 buổi ánh sáng `morning/afternoon/sunset/night` + gọi `window.__TRIGGER_WAVE__()`):
+   - `window.__SCENE_STATS__.memory.geometries` ở chu kỳ 20 `===` chu kỳ 1 (chênh lệch `0`).
+   - `window.__SCENE_STATS__.memory.textures` ở chu kỳ 20 `===` chu kỳ 1 (chênh lệch `0`).
+
+---
+
+## 16. Trường hợp Biên & Tiêu chí Nghiệm thu Epic `#2` (`G5.1`–`G5.6`)
+
+### 16.1. Trường hợp Biên Bổ sung cho `v2.0.0`
+| Tình huống biên | Hành vi bắt buộc |
+| :--- | :--- |
+| **Tham số `?t=` sai định dạng (`?t=abc`, `?t=-5`, `?t=`)** | Không ném exception; `?t=` hoặc `?t=abc` fallback về realtime (`frozenTime = null`); `?t=-5` kẹp về `0`. |
+| **Kích hoạt `window.__TRIGGER_WAVE__()` khi sóng cũ đang chạy** | Đặt lại `uWave` về `startRadius` (`0`) mượt mà không tạo thêm timer/mesh/geometry mới (`0` rò rỉ VRAM). |
+| **Chuyển buổi ánh sáng sang Đêm (`night`) khi có hạt sao & mây** | Mây giảm độ sáng theo `uNightFactor`, đĩa nắng hạ `uSunStrength = 0.15`, hạt sao 4 cánh vẫn tỏa ánh dịu không bị cháy trắng hoặc tắt hẳn. |
+| **Màn hình resize từ Desktop (`1280×720`) xuống Mobile (`390×844`) và ngược lại** | Cập nhật lại `pixelRatio` (`<= 1.5` mobile / `<= 2.0` desktop) và chuyển `geo.instanceCount` của cỏ theo `qualityTier` tại chỗ mà không cấp phát buffer mới. |
+| **Bật `patchMaterialWithWave` trên vật liệu chia sẻ (`MeshStandardMaterial`)** | Không làm hỏng `vertexColors`, `map`, `emissiveIntensity` (đèn phố/cửa sổ đêm) hay shadow map của kiến trúc Địa Trung Hải. |
+
+### 16.2. Tiêu chí Nghiệm thu Bổ sung (`AC-12` → `AC-17` tương ứng `G5.1`–`G5.6`)
+- [ ] **AC-12 (`G5.1` — Sạch GLSL & Colorspace):** `0` lỗi console, `0` lỗi biên dịch/link GLSL (`shaderErrorCount === 0`, `gl.getError() === 0`); toàn bộ `ShaderMaterial` tuân thủ `discard` chỉ ở `FRAG` và kết thúc bằng `#include <colorspace_fragment>`.
+- [ ] **AC-13 (`G5.2` — Định lượng Sinh thái Anime):** `window.__SCENE_STATS__.animeUpgrade` trên desktop `1280×720` thỏa đồng thời: `proceduralClouds === true`, `grassClumpCount >= 4000`, `goldenTreeCount >= 12`, `mossyBoulderCount >= 35`, `wildflowerCount >= 400`, `distantMountainLayerCount >= 3`, `analyticParticleCount >= 200`, `softGlowEnabled === true`.
+- [ ] **AC-14 (`G5.3` — Không Xâm lấn Mask):** `window.__CHECK_EXCLUSION_ZONES__()` trả về `{ ok: true, riverViolations: 0, plazaViolations: 0, bridgeViolations: 0 }` và kiểm tra trực quan ở Preset `1` (Quảng trường), `3` (Cầu Trung tâm), `4` (Cầu Nam), `5` (Cầu Bắc) xác nhận cỏ & đá không đè lên sông, sàn gạch quảng trường hay mặt cầu.
+- [ ] **AC-15 (`G5.4` — Tất định `?t=8`):** Tải trang với `?t=8`: `window.__SCENE_STATS__.animeUpgrade.frozenTime === 8`, `waveProgress === 1`, và 2 ảnh chụp canvas cách nhau `400 ms` có `meanAbsRGBDiff < 0.5`.
+- [ ] **AC-16 (`G5.5` — Sóng mọc `uWave`):** Nút HUD `"Sóng mọc"` (phím `G`) và `window.__TRIGGER_WAVE__()` hoạt động; khi đặt `startRadius: 80` thấy rõ ranh giới sóng phát sáng lan từ `(0,0,0)` cắt cảnh ngoài bán kính, và sau khi hoàn tất `waveActive === false`, `waveRadius >= waveMax`, mở trọn 100% cảnh.
+- [ ] **AC-17 (`G5.6` — Hiệu năng & Bảo toàn 14 Cổng gốc):** Ở cả 6 presets (`0..5`) và 4 buổi ánh sáng: `drawCalls <= 180` (mục tiêu `<= 65`), `triangles <= 350,000`, `fps >= 30` (mục tiêu `60+ FPS` ở `1280×720`), `0%` rò rỉ VRAM sau 20 chu kỳ stress test, tổng repo `< 5 MB`, và 100% `AC-01` → `AC-11` (bao gồm `16/16` địa danh & đi bộ qua cầu `G3.3`) tiếp tục đạt xanh.
+
+---
+
+## 17. Phân công Trách nhiệm Thực thi (Mapping cho Engineering Manager)
+
+### 17.1. Epic `#1` — Nền tảng Thị trấn Bên Sông (`MERGED` tại `488a3fb`)
+| Thành viên | Sub-issue | Trạng thái |
 | :--- | :--- | :--- |
-| **Executor** | `#1.1` → `#1.4` | Dựng toàn bộ file `index.html`, `styles.css`, `src/config/*`, `src/world/*`, `src/systems/*`, `src/ui/hud.js` theo đúng tọa độ Mục 3, điều khiển kép Mục 5 và xuất đủ hợp đồng Mục 7. |
-| **Perf Demon** | `#1.5` | Rà soát & tối ưu `InstancedMesh`, gộp geometry cụm nhà phố, cân chỉnh shadow frustum/bias, kiểm soát `drawCalls <= 180`, `triangles <= 350,000`, `fps >= 30`, gói `< 5 MB` (Mục 6). |
-| **Research** | `#1.5` | Chạy kiểm định tự động `AC-01` → `AC-11`, xác minh `window.__SCENE_STATS__`, chụp screenshot đối chiếu 6 góc `window.__TELEPORT_TO__(0..5)` với ảnh gốc. |
-| **Engineering Manager** | `#1.5` | Review kiến trúc module, tính tuân thủ SPEC và ký duyệt PR trên nhánh `feat/riverside-town-3d`. |
-| **Lander** | `#1.5` | Thực hiện merge duy nhất vào nhánh `main` sau khi toàn bộ AC và review đạt xanh. |
+| **Executor** | `#1.1` → `#1.4` | `MERGED (488a3fb)` |
+| **Perf Demon / Research / Engineering Manager / Lander** | `#1.5` | `MERGED (488a3fb)` |
+
+### 17.2. Epic `#2` — Nâng cấp Chi tiết Anime World 3D (`feat/anime-world-detail-upgrade`)
+| Thành viên | Sub-issue | Trách nhiệm trực tiếp theo đặc tả `v2.0.0` |
+| :--- | :--- | :--- |
+| **Executor** | `#2.1` | Dựng `src/systems/animeAir.js`, nâng cấp `src/systems/lighting.js` (Cel-shading `sunlit` + `cel` 4 buổi, vòm trời mây tích FBM trôi động) và `src/systems/textures.js` (`patchMaterialWithWave`). |
+| **Executor** | `#2.2` | Nâng cấp `src/world/terrain.js` (shader địa hình vẽ tay 2 tông cỏ + lối mòn đất mép nham nhở) và dựng phần thảm cỏ khóm góc vàng `t²` + 6 lớp loại trừ trong `src/world/animeGrassAndFlowers.js`. |
+| **Executor** | `#2.3` | Nâng cấp `src/world/foliageAndProps.js` (cây 11-cụm `aClusterNormal`, `>= 12` cây vàng thu `#C9A227`, liễu rủ anime, LOD đồi xa `r > 165m`) và dựng đá gọt mặt phẳng + flake + vết nứt + rêu hướng lên trong `src/world/animeRocksAndDistantHills.js`. |
+| **Executor** | `#2.4` | Hoàn thiện sinh thái 3 lớp (hoa dại, bụi cây, nấm, 3 lớp núi xa), dựng `src/world/animeParticles.js` (hạt giải tích `drag=1.3, g=-5.5` + quầng sáng mềm), tích hợp sóng `uWave`, `?t=<seconds>`, nút HUD `"Sóng mọc"` (`G`), `window.__TRIGGER_WAVE__`, `window.__CHECK_EXCLUSION_ZONES__` và `window.__SCENE_STATS__.animeUpgrade` trong `src/main.js` & `src/ui/hud.js`. |
+| **Perf Demon** | `#2.5` | Kiểm toán & tối ưu toàn bộ shader/instancing mới: đạt `drawCalls <= 65` (gate `<= 180`), `triangles <= 350,000`, `0` heap allocation/frame, co mật độ cỏ & `pixelRatio <= 1.5` trên mobile, stress test 20 chu kỳ `0%` rò rỉ VRAM (Mục 15). |
+| **Research** | `#2.6` | Chạy bộ kiểm định thực nghiệm toàn diện `G1`–`G4` (14 cổng gốc) + `G5.1`–`G5.6` (`AC-12`–`AC-17`), xác minh `?t=8` (`meanAbsRGBDiff < 0.5`), mask loại trừ & ảnh chụp đối chiếu. |
+| **Engineering Manager** | `#2.6` | Review kiến trúc module, kiểm tra tuân thủ Luật cứng GLSL & SPEC `v2.0.0`, ký duyệt PR trên nhánh `feat/anime-world-detail-upgrade`. |
+| **Lander** | `#2.6` | Thực hiện merge duy nhất vào nhánh `main` sau khi toàn bộ kiểm định và review đạt xanh. |
